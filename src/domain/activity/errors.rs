@@ -1,0 +1,34 @@
+use thiserror::Error;
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ActivityDomainError {
+    #[error("Invalid session state transition.")]
+    InvalidStateTransition,
+
+    #[error("Session is already completed.")]
+    SessionCompleted,
+
+    #[error("Session is cancelled.")]
+    SessionCancelled,
+
+    #[error("Activity segment overlaps another segment.")]
+    SegmentOverlap,
+
+    #[error("Segment not found.")]
+    SegmentNotFound,
+
+    #[error("Invalid segment time range.")]
+    InvalidSegmentRange,
+
+    #[error("Session already has an active segment.")]
+    ActiveSegmentAlreadyExists,
+
+    #[error("No active segment.")]
+    NoActiveSegment,
+
+    #[error("Duplicate event.")]
+    DuplicateEvent,
+
+    #[error("Invalid event sequence.")]
+    InvalidEventSequence,
+}
