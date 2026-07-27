@@ -35,6 +35,7 @@ pub struct ActivitySession {
 }
 
 impl ActivitySession {
+   
     pub fn new(
         id: Uuid,
         teacher_id: Uuid,
@@ -132,6 +133,16 @@ impl ActivitySession {
         &mut self,
         _event: ActivityEvent,
     ) -> Result<(), ActivityDomainError> {
+        if self.state.is_closed() {
+
+            return Err(ActivityDomainError::InvalidStateTransition);
+
+        }
+
+        self.state = SessionState::Started;
+
+        self.touch(event.occurred_at());
+
         Ok(())
     }
 
@@ -139,6 +150,8 @@ impl ActivitySession {
         &mut self,
         _event: ActivityEvent,
     ) -> Result<(), ActivityDomainError> {
+        self.state = self.state.pause()?;
+        self.touch(event.occurred_at());
         Ok(())
     }
 
@@ -147,6 +160,8 @@ impl ActivitySession {
         _event: ActivityEvent,
         _activity_definition_id: Option<Uuid>,
     ) -> Result<(), ActivityDomainError> {
+        self.state = self.state.resume()?;
+        self.touch(event.occurred_at());
         Ok(())
     }
 
@@ -154,6 +169,9 @@ impl ActivitySession {
         &mut self,
         _event: ActivityEvent,
     ) -> Result<(), ActivityDomainError> {
+        self.state = self.state.complete()?;
+        self.ended_at = Some(event.occurred_at());
+        self.recalculate_duration();
         Ok(())
     }
 
@@ -162,6 +180,9 @@ impl ActivitySession {
         _event: ActivityEvent,
         _activity_definition_id: Uuid,
     ) -> Result<(), ActivityDomainError> {
+        if !self.state.is_active() {
+            return Err(ActivityDomainError::InvalidStateTransition);
+        }
         Ok(())
     }
 
@@ -174,6 +195,38 @@ impl ActivitySession {
         _ended_at: DateTime<Utc>,
         _notes: Option<String>,
     ) -> Result<(), ActivityDomainError> {
+        //valdiar rango para que el segmento tenga duración positiva
+        if started_at >= ended_at {
+            return Err(ActivityDomainError::InvalidSegmentRange);
+        }
+
+        let existing = self
+        .segments
+        .iter_mut()
+        .find(|s| s.id == segment_id);
+
+        if (existing){
+            existing.activity_definition_id = activity_definition_id;
+            existing.started_at = started_at;
+            existing.ended_at = ended_at;
+            existing.notes = notes;
+            existing.version += 1;
+            existing.updated_at = event.occurred_at();
+
+        }else{
+           let segment = ActivitySegment {
+                id: segment_id,
+                activity_definition_id,
+                started_at,
+                ended_at,
+                notes,
+                version: 1,
+                created_at: event.occurred_at(),
+                updated_at: event.occurred_at(),
+            }; 
+            self.segments.push(segment);
+        }
+
         Ok(())
     }
 
@@ -193,4 +246,59 @@ impl ActivitySession {
     ) -> Result<(), ActivityDomainError> {
         Ok(())
     }
+
+
+    //helpers
+    //1.1
+    fn active_segment_mut(&mut self) -> Option<&mut ActivitySegment> {
+        self.segments
+            .iter_mut()
+            .find(|segment| segment.is_open())
+    }
+        //1.2versión de solo lectura
+    fn active_segment(&self) -> Option<&ActivitySegment> {
+        self.segments
+            .iter()
+            .find(|segment| segment.is_open())
+    }
+    //2actualizar la sesión
+    fn touch(
+        &mut self,
+        timestamp: DateTime<Utc>,
+    ) {
+        self.updated_at = timestamp;
+    }
+    //3para agregar, editar, eliminar se aumenta versión
+    fn increment_version(&mut self){
+        self.version += 1;
+    }
+        //4Devuelve Option<i64> con el Some
+    fn recalculate_duration(&mut self) {
+        self.total_duration_seconds = Some(
+            self.segments
+                .iter()
+                .filter_map(ActivitySegment::duration_seconds)
+                .sum(),
+        );
+    }
+
+        //5Una de las reglas principales del dominio
+    fn validate_segment_overlaps(
+        &self,
+    ) -> Result<(), ActivityDomainError> {
+
+        for (i, current) in self.segments.iter().enumerate() {
+            for other in self.segments.iter().skip(i + 1) {
+
+                if current.overlaps(other) {
+                    return Err(ActivityDomainError::SegmentOverlap);
+                }
+            }
+        }
+
+        Ok(())
+    }
+    //1,2,4,5 se llaman despues de crear, editar, reabrir un segmento para mantener invariante el agregado
+
+    //end helpers
 }
