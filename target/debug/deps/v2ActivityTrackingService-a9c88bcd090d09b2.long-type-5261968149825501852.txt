@@ -1,0 +1,1 @@
+FilterMap<std::slice::Iter<'_, ActivitySegment>, for<'a> fn(&'a ActivitySegment) -> i64 {ActivitySegment::duration_seconds}>

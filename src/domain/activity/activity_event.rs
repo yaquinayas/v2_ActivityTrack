@@ -31,6 +31,7 @@ pub enum ActivityEventPayload {
     SessionPaused,
 
     SessionResumed {
+        segment_id: Uuid,
         activity_definition_id: Option<Uuid>,
     },
 

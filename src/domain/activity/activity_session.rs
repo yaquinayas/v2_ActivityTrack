@@ -50,7 +50,7 @@ impl ActivitySession {
             total_duration_seconds: None,
             version: 0,
             created_at: DateTime::<Utc>::MIN_UTC,
-            updated_at: DateTime::<Utc>::MIN_UTC,,
+            updated_at: DateTime::<Utc>::MIN_UTC,
             segments: Vec::new(),
         }
     }
@@ -59,28 +59,31 @@ impl ActivitySession {
         &mut self,
         event: ActivityEvent,
     ) -> Result<(), ActivityDomainError> {
-        match event.payload {
+        let occurred_at = event.occurred_at();
+        let payload = event.payload;
+        
+        match payload {
             ActivityEventPayload::SessionStarted => {
-                self.apply_session_started(event)
+                self.apply_session_started(occurred_at)
             }
 
             ActivityEventPayload::SessionPaused => {
-                self.apply_session_paused(event)
+                self.apply_session_paused(occurred_at)
             }
 
             ActivityEventPayload::SessionResumed {
-                segment_id: Uuid,
-                activity_definition_id: Option<Uuid>,
+                segment_id,
+                activity_definition_id,
             } => {
                 self.apply_session_resumed(
-                    event,
-                    segment_id,
+                    occurred_at,
+                    Some(segment_id),
                     activity_definition_id,
                 )
             }
 
             ActivityEventPayload::SessionCompleted => {
-                self.apply_session_completed(event)
+                self.apply_session_completed(occurred_at)
             }
 
             ActivityEventPayload::ActivityStarted {
@@ -88,21 +91,21 @@ impl ActivitySession {
                 activity_definition_id,
             } => {
                 self.apply_activity_started(
-                    event,
-                    segmend_id,
+                    occurred_at,
+                    segment_id,
                     activity_definition_id,
                 )
             }
 
             ActivityEventPayload::ActivityEdited {
-                segment_id: Uuid,
-                activity_definition_id: Uuid,
-                started_at: DateTime<Utc>,
-                ended_at: DateTime<Utc>,
-                notes: Option<String>,
+                segment_id,
+                activity_definition_id,
+                started_at,
+                ended_at,
+                notes,
             } => {
                 self.apply_activity_edited(
-                    event,
+                    occurred_at,
                     segment_id,
                     activity_definition_id,
                     started_at,
@@ -115,7 +118,7 @@ impl ActivitySession {
                 segment_id,
             } => {
                 self.apply_activity_deleted(
-                    event,
+                    occurred_at,
                     segment_id,
                 )
             }
@@ -125,7 +128,7 @@ impl ActivitySession {
                 ended_at,
             } => {
                 self.apply_session_edited(
-                    event,
+                    occurred_at,
                     started_at,
                     ended_at,
                 )
@@ -136,7 +139,7 @@ impl ActivitySession {
     
     fn apply_session_started(
         &mut self,
-        event: ActivityEvent,
+        occurred_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
         if self.version > 0 {
 
@@ -144,7 +147,6 @@ impl ActivitySession {
 
         }
 
-        let occurred_at = event.occurred_at();
 
         self.state = SessionState::Started;
 
@@ -161,21 +163,20 @@ impl ActivitySession {
 
     fn apply_session_paused(
         &mut self,
-        _event: ActivityEvent,
+        occurred_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
         self.state = self.state.pause()?;
-        self.touch(event.occurred_at());
+        self.touch(occurred_at);
         Ok(())
     }
 
     fn apply_session_resumed(
         &mut self,
-        event: ActivityEvent,
+        occurred_at: DateTime<Utc>,
         segment_id: Option<Uuid>,
         activity_definition_id: Option<Uuid>,
     ) -> Result<(), ActivityDomainError> {
-        let occurred_at = event.occurred_at();
-
+        
         self.state = self.state.resume()?;
 
         let activity_definition_id = match activity_definition_id {
@@ -190,7 +191,7 @@ impl ActivitySession {
 
         self.segments.push(
             ActivitySegment::new(
-                segment_id,
+                segment_id.expect("reason"),
                 activity_definition_id,
                 occurred_at,
             ),
@@ -209,11 +210,9 @@ impl ActivitySession {
 
         &mut self,
 
-        event: ActivityEvent,
+        occurred_at: DateTime<Utc>,
 
     ) -> Result<(), ActivityDomainError> {
-
-        let occurred_at = event.occurred_at();
 
         if let Some(segment) = self.active_segment_mut() {
 
@@ -242,15 +241,14 @@ impl ActivitySession {
     //esta es la firma del método
     fn apply_activity_started(
         &mut self,
-        event: ActivityEvent,
+        occurred_at: DateTime<Utc>,
         segment_id: Uuid,
         activity_definition_id: Uuid
     ) -> Result<(), ActivityDomainError> {
         if !self.state.is_active() {
             return Err(ActivityDomainError::InvalidStateTransition);
         }
-        let ocurred_at = event.ocurred_at();
-
+        
         if let Some(segment) = self.active_segment_mut() {
             segment.close(occurred_at)?;
         }
@@ -273,12 +271,12 @@ impl ActivitySession {
 
     fn apply_activity_edited(
         &mut self,
-        _event: ActivityEvent,
-        _segment_id: Uuid,
-        _activity_definition_id: Uuid,
-        _started_at: DateTime<Utc>,
-        _ended_at: DateTime<Utc>,
-        _notes: Option<String>,
+        occurred_at: DateTime<Utc>,
+        segment_id: Uuid,
+        activity_definition_id: Uuid,
+        started_at: DateTime<Utc>,
+        ended_at: DateTime<Utc>,
+        notes: Option<String>,
     ) -> Result<(), ActivityDomainError> {
         //valdiar rango para que el segmento tenga duración positiva
         if started_at >= ended_at {
@@ -291,8 +289,8 @@ impl ActivitySession {
             ended_at: Some(ended_at),
             notes: notes.clone(),
             version: 1,
-            created_at: event.occurred_at(),
-            updated_at: event.occurred_at(),
+            created_at: occurred_at,
+            updated_at: occurred_at,
         };
 
         for segment in &self.segments {
@@ -316,7 +314,7 @@ impl ActivitySession {
                 started_at,
                 ended_at,
                 notes,
-                event.occurred_at(),
+                occurred_at,
             )?;
         }
         else {
@@ -328,15 +326,15 @@ impl ActivitySession {
 
         self.increment_version();
 
-        self.touch(event.occurred_at());
+        self.touch(occurred_at);
 
         Ok(())
     }
 
     fn apply_activity_deleted(
         &mut self,
-        _event: ActivityEvent,
-        _segment_id: Uuid,
+        occurred_at: DateTime<Utc>,
+        segment_id: Uuid,
     ) -> Result<(), ActivityDomainError> {
         let index = self
             .segments
@@ -350,13 +348,13 @@ impl ActivitySession {
 
         self.increment_version();
 
-        self.touch(event.occurred_at());            
+        self.touch(occurred_at);            
         Ok(())
     }
 
     fn apply_session_edited(
         &mut self,
-        event: ActivityEvent,
+        occurred_at: DateTime<Utc>,
         started_at: DateTime<Utc>,
         ended_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
@@ -387,7 +385,7 @@ impl ActivitySession {
 
         self.increment_version();
 
-        self.touch(event.occurred_at());
+        self.touch(occurred_at);
 
         Ok(())
     }

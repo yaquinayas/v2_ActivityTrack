@@ -6,3 +6,7 @@ pub mod activity_event;
 pub mod activity_segment;
 pub mod activity_session;
 pub mod repository;
+pub mod session_state;
+
+#[cfg(test)]
+mod activity_session_test;

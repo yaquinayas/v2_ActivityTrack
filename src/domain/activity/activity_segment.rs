@@ -73,7 +73,7 @@ impl ActivitySegment {
             return Err(ActivityDomainError::InvalidSegmentRange);
         }
 
-        self.activity_ definition_id = activity_definition_id;
+        self.activity_definition_id = activity_definition_id;
         self.started_at = started_at;
         self.ended_at = Some(ended_at);
         self.notes = notes;
@@ -87,9 +87,9 @@ impl ActivitySegment {
         self.ended_at.is_none()
     }
 
-    pub fn duration_seconds(&self) -> i64 {
+    pub fn duration_seconds(&self) -> Option<i64> {
         self.ended_at
-            .map(|ended_at| (ended_at - self.start_at).num_seconds())
+            .map(|ended_at| (ended_at - self.started_at).num_seconds())
     }
 
     pub fn overlaps(&self, other: &ActivitySegment) -> bool {

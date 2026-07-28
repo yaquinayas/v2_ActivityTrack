@@ -1,5 +1,5 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ActivityEventType {
+pub enum ActivityEventKind {
     SessionStarted,
     SessionPaused,
     SessionResumed,
@@ -8,6 +8,7 @@ pub enum ActivityEventType {
     ActivitySelected,
     ActivityEdited,
     ActivityDeleted,
-
+    ActivityStarted,
+    
     SessionEdited,
 }
