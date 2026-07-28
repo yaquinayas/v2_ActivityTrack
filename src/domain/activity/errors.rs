@@ -31,4 +31,10 @@ pub enum ActivityDomainError {
 
     #[error("Invalid event sequence.")]
     InvalidEventSequence,
+
+    #[error("Invalid resume event.")]
+    InvalidResumeEvent,
+
+    #[error("No previous activity found to resume.")]
+    NoPreviousActivity,
 }

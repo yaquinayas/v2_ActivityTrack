@@ -39,18 +39,18 @@ impl ActivitySession {
     pub fn new(
         id: Uuid,
         teacher_id: Uuid,
-        started_at: DateTime<Utc>,
+        
     ) -> Self {
         Self {
             id,
             teacher_id,
             state: SessionState::Started,
-            started_at,
+            started_at: DateTime::<Utc>::MIN_UTC,
             ended_at: None,
             total_duration_seconds: None,
-            version: 1,
-            created_at: started_at,
-            updated_at: started_at,
+            version: 0,
+            created_at: DateTime::<Utc>::MIN_UTC,
+            updated_at: DateTime::<Utc>::MIN_UTC,,
             segments: Vec::new(),
         }
     }
@@ -69,10 +69,12 @@ impl ActivitySession {
             }
 
             ActivityEventPayload::SessionResumed {
-                activity_definition_id,
+                segment_id: Uuid,
+                activity_definition_id: Option<Uuid>,
             } => {
                 self.apply_session_resumed(
                     event,
+                    segment_id,
                     activity_definition_id,
                 )
             }
@@ -82,20 +84,22 @@ impl ActivitySession {
             }
 
             ActivityEventPayload::ActivityStarted {
+                segment_id,
                 activity_definition_id,
             } => {
                 self.apply_activity_started(
                     event,
+                    segmend_id,
                     activity_definition_id,
                 )
             }
 
             ActivityEventPayload::ActivityEdited {
-                segment_id,
-                activity_definition_id,
-                started_at,
-                ended_at,
-                notes,
+                segment_id: Uuid,
+                activity_definition_id: Uuid,
+                started_at: DateTime<Utc>,
+                ended_at: DateTime<Utc>,
+                notes: Option<String>,
             } => {
                 self.apply_activity_edited(
                     event,
@@ -128,20 +132,29 @@ impl ActivitySession {
             }
         }
     }
-
+    //para validar la transición y actualizar el agregado.
+    
     fn apply_session_started(
         &mut self,
-        _event: ActivityEvent,
+        event: ActivityEvent,
     ) -> Result<(), ActivityDomainError> {
-        if self.state.is_closed() {
+        if self.version > 0 {
 
             return Err(ActivityDomainError::InvalidStateTransition);
 
         }
 
+        let occurred_at = event.occurred_at();
+
         self.state = SessionState::Started;
 
-        self.touch(event.occurred_at());
+        self.started_at = occurred_at;
+
+        self.created_at = occurred_at;
+
+        self.updated_at = occurred_at;
+        //el primer evento inicializa el agregado
+        self.version = 1;
 
         Ok(())
     }
@@ -157,32 +170,104 @@ impl ActivitySession {
 
     fn apply_session_resumed(
         &mut self,
-        _event: ActivityEvent,
-        _activity_definition_id: Option<Uuid>,
+        event: ActivityEvent,
+        segment_id: Option<Uuid>,
+        activity_definition_id: Option<Uuid>,
     ) -> Result<(), ActivityDomainError> {
+        let occurred_at = event.occurred_at();
+
         self.state = self.state.resume()?;
-        self.touch(event.occurred_at());
+
+        let activity_definition_id = match activity_definition_id {
+            Some(activity_definition_id) => activity_definition_id,
+
+            None => self
+                .segments
+                .last()
+                .map(|segment| segment.activity_definition_id)
+                .ok_or(ActivityDomainError::NoPreviousActivity)?,
+        };
+
+        self.segments.push(
+            ActivitySegment::new(
+                segment_id,
+                activity_definition_id,
+                occurred_at,
+            ),
+        );
+
+        self.validate_segment_overlaps()?;
+
+        self.increment_version();
+
+        self.touch(occurred_at);
+
         Ok(())
     }
 
     fn apply_session_completed(
-        &mut self,
-        _event: ActivityEvent,
-    ) -> Result<(), ActivityDomainError> {
-        self.state = self.state.complete()?;
-        self.ended_at = Some(event.occurred_at());
-        self.recalculate_duration();
-        Ok(())
-    }
 
+        &mut self,
+
+        event: ActivityEvent,
+
+    ) -> Result<(), ActivityDomainError> {
+
+        let occurred_at = event.occurred_at();
+
+        if let Some(segment) = self.active_segment_mut() {
+
+            segment.close(occurred_at)?;
+
+        }
+
+        self.state = self.state.complete()?;
+
+        self.ended_at = Some(occurred_at);
+
+        self.recalculate_duration();
+
+        self.increment_version();
+
+        self.touch(occurred_at);
+
+        Ok(())
+
+    }
+    //activity_segment: Sino existe segmento activo 
+    //-> crear segmento. Si existe segmento activo
+    //-> crear segmento actual
+    //-> crear nuevo segmento
+
+    //esta es la firma del método
     fn apply_activity_started(
         &mut self,
-        _event: ActivityEvent,
-        _activity_definition_id: Uuid,
+        event: ActivityEvent,
+        segment_id: Uuid,
+        activity_definition_id: Uuid
     ) -> Result<(), ActivityDomainError> {
         if !self.state.is_active() {
             return Err(ActivityDomainError::InvalidStateTransition);
         }
+        let ocurred_at = event.ocurred_at();
+
+        if let Some(segment) = self.active_segment_mut() {
+            segment.close(occurred_at)?;
+        }
+
+        self.segments.push(
+            ActivitySegment::new(
+                segment_id,
+                activity_definition_id,
+                occurred_at,
+            ),
+        );
+
+        self.validate_segment_overlaps()?;
+
+        self.increment_version();
+        self.touch(occurred_at);
+
         Ok(())
     }
 
@@ -199,33 +284,51 @@ impl ActivitySession {
         if started_at >= ended_at {
             return Err(ActivityDomainError::InvalidSegmentRange);
         }
+        let candidate = ActivitySegment {
+            id: segment_id,
+            activity_definition_id,
+            started_at,
+            ended_at: Some(ended_at),
+            notes: notes.clone(),
+            version: 1,
+            created_at: event.occurred_at(),
+            updated_at: event.occurred_at(),
+        };
 
-        let existing = self
-        .segments
-        .iter_mut()
-        .find(|s| s.id == segment_id);
+        for segment in &self.segments {
 
-        if (existing){
-            existing.activity_definition_id = activity_definition_id;
-            existing.started_at = started_at;
-            existing.ended_at = ended_at;
-            existing.notes = notes;
-            existing.version += 1;
-            existing.updated_at = event.occurred_at();
+            if segment.id == segment_id {
+                continue;
+            }
 
-        }else{
-           let segment = ActivitySegment {
-                id: segment_id,
+            if segment.overlaps(&candidate) {
+                return Err(ActivityDomainError::SegmentOverlap);
+            }
+        }
+
+        if let Some(segment) = self
+            .segments
+            .iter_mut()
+            .find(|segment| segment.id == segment_id)
+        {
+            segment.edit(
                 activity_definition_id,
                 started_at,
                 ended_at,
                 notes,
-                version: 1,
-                created_at: event.occurred_at(),
-                updated_at: event.occurred_at(),
-            }; 
-            self.segments.push(segment);
+                event.occurred_at(),
+            )?;
         }
+        else {
+
+            self.segments.push(candidate);
+        }
+
+        self.recalculate_duration();
+
+        self.increment_version();
+
+        self.touch(event.occurred_at());
 
         Ok(())
     }
@@ -235,15 +338,57 @@ impl ActivitySession {
         _event: ActivityEvent,
         _segment_id: Uuid,
     ) -> Result<(), ActivityDomainError> {
+        let index = self
+            .segments
+            .iter()
+            .position(|segment| segment.id == segment_id)
+            .ok_or(ActivityDomainError::SegmentNotFound)?;
+        
+        self.segments.remove(index);
+
+        self.recalculate_duration();
+
+        self.increment_version();
+
+        self.touch(event.occurred_at());            
         Ok(())
     }
 
     fn apply_session_edited(
         &mut self,
-        _event: ActivityEvent,
-        _started_at: DateTime<Utc>,
-        _ended_at: DateTime<Utc>,
+        event: ActivityEvent,
+        started_at: DateTime<Utc>,
+        ended_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
+        if started_at >= ended_at {
+            return Err(ActivityDomainError::InvalidSegmentRange);
+        }
+        
+        // Todos los segmentos deben quedar contenidos dentro
+        // del nuevo rango de la sesión.
+        for segment in &self.segments {
+            if segment.started_at < started_at {
+                return Err(ActivityDomainError::InvalidSegmentRange);
+            }
+
+            let segment_ended_at = segment
+                .ended_at
+                .ok_or(ActivityDomainError::InvalidSegmentRange)?;
+            
+            if segment_ended_at > ended_at {
+                return Err(ActivityDomainError::InvalidSegmentRange);
+            }
+        }
+
+        self.started_at = started_at;
+        self.ended_at = Some(ended_at);
+
+        self.recalculate_duration();
+
+        self.increment_version();
+
+        self.touch(event.occurred_at());
+
         Ok(())
     }
 

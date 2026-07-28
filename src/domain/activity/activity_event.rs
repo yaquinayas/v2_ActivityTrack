@@ -37,6 +37,7 @@ pub enum ActivityEventPayload {
     SessionCompleted,
 
     ActivityStarted {
+        segment_id: Uuid,
         activity_definition_id: Uuid,
     },
 
