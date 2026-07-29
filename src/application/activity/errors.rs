@@ -12,4 +12,7 @@ pub enum ApplicationError {
 
     #[error("Repository error: {0}")]
     Repository(String),
+
+    #[error("The batch does not contain events.")]
+    EmptyBatch,
 }

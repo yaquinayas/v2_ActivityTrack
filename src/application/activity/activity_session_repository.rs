@@ -9,6 +9,11 @@ pub trait ActivitySessionRepository {
         id: Uuid,
     ) -> Result<Option<ActivitySession>, ApplicationError>;
 
+    fn insert(
+        &self,
+        session: &ActivitySession,
+    ) -> Result<(), ApplicationError>;
+
     fn update(
         &self,
         session: &ActivitySession,

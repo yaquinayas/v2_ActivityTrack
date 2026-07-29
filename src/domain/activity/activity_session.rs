@@ -39,6 +39,7 @@ impl ActivitySession {
     pub fn new(
         id: Uuid,
         teacher_id: Uuid,
+        ocurred_at: DateTime<Utc>,
         
     ) -> Self {
         Self {
