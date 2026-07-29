@@ -165,8 +165,15 @@ impl ActivitySession {
         &mut self,
         occurred_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
+        if let Some(segment) = self.active_segment_mut() {
+            segment.close(occurred_at)?;
+        }
+
         self.state = self.state.pause()?;
+        self.recalculate_duration();
+        self.increment_version();
         self.touch(occurred_at);
+
         Ok(())
     }
 
@@ -358,25 +365,8 @@ impl ActivitySession {
         started_at: DateTime<Utc>,
         ended_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
-        if started_at >= ended_at {
-            return Err(ActivityDomainError::InvalidSegmentRange);
-        }
-        
-        // Todos los segmentos deben quedar contenidos dentro
-        // del nuevo rango de la sesión.
-        for segment in &self.segments {
-            if segment.started_at < started_at {
-                return Err(ActivityDomainError::InvalidSegmentRange);
-            }
 
-            let segment_ended_at = segment
-                .ended_at
-                .ok_or(ActivityDomainError::InvalidSegmentRange)?;
-            
-            if segment_ended_at > ended_at {
-                return Err(ActivityDomainError::InvalidSegmentRange);
-            }
-        }
+        self.validate_session_range(started_at, ended_at)?;
 
         self.started_at = started_at;
         self.ended_at = Some(ended_at);
@@ -442,6 +432,35 @@ impl ActivitySession {
         Ok(())
     }
     //1,2,4,5 se llaman despues de crear, editar, reabrir un segmento para mantener invariante el agregado
+    
+    //Todos los segmentos deben quedar al interior de la sesión
+    fn validate_session_range(
+        &self,
+        started_at: DateTime<Utc>,
+        ended_at: DateTime<Utc>,
+    ) -> Result<(), ActivityDomainError> {
+
+        if started_at >= ended_at {
+            return Err(ActivityDomainError::InvalidSessionRange);
+        }
+
+        for segment in &self.segments {
+
+            if segment.started_at < started_at {
+                return Err(ActivityDomainError::InvalidSessionRange);
+            }
+
+            let segment_ended_at = segment
+                .ended_at
+                .ok_or(ActivityDomainError::InvalidSessionRange)?;
+
+            if segment_ended_at > ended_at {
+                return Err(ActivityDomainError::InvalidSessionRange);
+            }
+        }
+
+        Ok(())
+    }
 
     //end helpers
 }

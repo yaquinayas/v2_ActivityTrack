@@ -20,6 +20,9 @@ pub enum ActivityDomainError {
     #[error("Invalid segment time range.")]
     InvalidSegmentRange,
 
+    #[error("Invalid session range.")]
+    InvalidSessionRange,
+
     #[error("Session already has an active segment.")]
     ActiveSegmentAlreadyExists,
 

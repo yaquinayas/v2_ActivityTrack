@@ -1,0 +1,33 @@
+El plan de implementación
+
+Creo que ya podemos dejar de diseñar y empezar a construir. Mi propuesta de desarrollo es:
+
+Sprint 1 – Dominio
+
+1. errors.rs
+2. event_type.rs
+3. activity_event.rs
+4. activity_segment.rs
+5. activity_session.rs
+6. Tests del agregado
+
+Sprint 2 – Aplicación
+
+7. ProcessActivityEventsUseCase
+8. Validación del lote
+9. Ordenamiento
+10. Idempotencia
+
+Sprint 3 – Infraestructura
+
+11. Repositorios SQLx
+12. Transacciones
+13. Persistencia de activity_events
+14. Persistencia de activity_sessions
+15. Persistencia de activity_segments
+
+Sprint 4 – Interfaces
+
+16. DTOs
+17. Endpoint POST /activity-events/batch
+18. Respuesta con eventos aceptados, ignorados y rechazados
