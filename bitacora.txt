@@ -1,1 +1,11 @@
 Se inicia con domain/activity_sesion
+El dominio sabe procesar un evento
+
+Hasta aquí tenemos un agregado ActivitySession que:
+
+* ✅ Implementa todos los eventos del dominio.
+* ✅ Materializa los segmentos.
+* ✅ Recalcula la duración.
+* ✅ Controla las transiciones de estado.
+* ✅ Valida todas las invariantes temporales.
+* ✅ Tiene una buena cobertura de pruebas unitarias.
