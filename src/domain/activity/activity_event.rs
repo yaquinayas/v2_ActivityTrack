@@ -5,6 +5,7 @@ use super::event_kind::ActivityEventKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActivityEvent {
+    pub session_id: Uuid,
     pub metadata: ActivityEventMetadata,
     pub payload: ActivityEventPayload,
 }
