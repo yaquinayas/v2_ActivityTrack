@@ -1,0 +1,88 @@
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+};
+
+use uuid::Uuid;
+
+use crate::domain::activity::{
+    activity_session::ActivitySession,
+    repository_error::RepositoryError,
+};
+use crate::application::activity::{
+    activity_session_repository::ActivitySessionRepository,
+    activity_event_repository::ActivityEventRepository,
+};
+
+#[derive(Clone)]
+pub struct InMemoryActivitySessionRepository {
+    sessions: RefCell<HashMap<Uuid, ActivitySession>>,
+}
+//constructor
+impl InMemoryActivitySessionRepository {
+    pub fn new() -> Self {
+        Self {
+            sessions: RefCell::new(HashMap::new()),
+        }
+    }
+    pub fn len(&self) -> usize {
+
+        self.sessions.borrow().len()
+
+    }
+
+    pub fn get(
+        &self,
+        id: Uuid,
+    ) -> Option<ActivitySession> {
+
+        self.sessions
+            .borrow()
+            .get(&id)
+            .cloned()
+
+    }
+}
+//impl trait
+impl ActivitySessionRepository
+    for InMemoryActivitySessionRepository
+{
+    fn find_by_id(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<ActivitySession>, RepositoryError> {
+
+        Ok(
+            self.sessions
+                .borrow()
+                .get(&id)
+                .cloned()
+        )
+    }
+
+    fn insert(
+        &self,
+        session: &ActivitySession,
+    ) -> Result<(), RepositoryError> {
+
+        self.sessions
+            .borrow_mut()
+            .insert(session.id, session.clone());
+
+        Ok(())
+    }
+
+    fn update(
+        &self,
+        session: &ActivitySession,
+    ) -> Result<(), RepositoryError> {
+
+        self.sessions
+            .borrow_mut()
+            .insert(session.id, session.clone());
+
+        Ok(())
+    }
+
+    
+}

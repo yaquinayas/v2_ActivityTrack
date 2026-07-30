@@ -31,20 +31,24 @@ fn metadata(
 }
 
 fn session_started_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::SessionStarted,
     }
 }
 
 fn activity_started_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
     segment_id: Uuid,
     activity_definition_id: Uuid,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::ActivityStarted {
             segment_id,
@@ -54,36 +58,43 @@ fn activity_started_event(
 }
 
 fn session_completed_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::SessionCompleted,
     }
 }
 
 fn new_session() -> ActivitySession {
-    //new(session, teacher)
+    //new(session, teacher,occurred_at)
     ActivitySession::new(
         Uuid::new_v4(),
         Uuid::new_v4(),
+        Utc::now(),
     )
 }
 
 fn session_paused_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::SessionPaused,
     }
 }
 fn session_resumed_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
     segment_id: Uuid,
     activity_definition_id: Option<Uuid>,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::SessionResumed {
             segment_id,
@@ -94,6 +105,7 @@ fn session_resumed_event(
 
 /*helpers edited */
 fn activity_edited_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
     segment_id: Uuid,
     activity_definition_id: Uuid,
@@ -102,6 +114,7 @@ fn activity_edited_event(
     notes: Option<String>,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::ActivityEdited {
             segment_id,
@@ -114,10 +127,12 @@ fn activity_edited_event(
 }
 
 fn activity_deleted_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
     segment_id: Uuid,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::ActivityDeleted {
             segment_id,
@@ -126,11 +141,13 @@ fn activity_deleted_event(
 }
 
 fn session_edited_event(
+    session_id: Uuid,
     occurred_at: chrono::DateTime<Utc>,
     started_at: chrono::DateTime<Utc>,
     ended_at: chrono::DateTime<Utc>,
 ) -> ActivityEvent {
     ActivityEvent {
+        session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::SessionEdited {
             started_at,
@@ -163,13 +180,14 @@ fn session_started_initializes_session() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
-
+    let session_id = session.id;
     session
-        .apply(session_started_event(started_at))
+        .apply(session_started_event(session_id, started_at))
         .unwrap();
 
     session
         .apply(activity_started_event(
+            session_id,
             activity_at,
             segment_id,
             activity_definition_id,
@@ -211,13 +229,14 @@ fn activity_started_closes_previous_segment() {
     let second_activity = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(started_at))
+        .apply(session_started_event(session_id,started_at))
         .unwrap();
 
     session
-        .apply(activity_started_event(
+        .apply(activity_started_event(session_id,
             first_activity_at,
             first_segment_id,
             first_activity,
@@ -225,7 +244,7 @@ fn activity_started_closes_previous_segment() {
         .unwrap();
 
     session
-        .apply(activity_started_event(
+        .apply(activity_started_event(session_id,
             second_activity_at,
             second_segment_id,
             second_activity,
@@ -267,13 +286,15 @@ fn session_paused_closes_active_segment() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(started_at))
+        .apply(session_started_event(session_id, started_at))
         .unwrap();
 
     session
         .apply(activity_started_event(
+            session_id,
             activity_at,
             segment_id,
             activity_definition_id,
@@ -281,7 +302,7 @@ fn session_paused_closes_active_segment() {
         .unwrap();
 
     session
-        .apply(session_paused_event(paused_at))
+        .apply(session_paused_event(session_id,paused_at))
         .unwrap();
 
     assert_eq!(session.state, SessionState::Paused);
@@ -317,13 +338,15 @@ fn session_resumed_reopens_last_activity() {
     let resumed_segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(started_at))
+        .apply(session_started_event(session_id, started_at))
         .unwrap();
 
     session
         .apply(activity_started_event(
+            session_id,
             activity_at,
             first_segment_id,
             activity_definition_id,
@@ -331,11 +354,11 @@ fn session_resumed_reopens_last_activity() {
         .unwrap();
 
     session
-        .apply(session_paused_event(paused_at))
+        .apply(session_paused_event(session_id,paused_at))
         .unwrap();
 
     session
-        .apply(session_resumed_event(
+        .apply(session_resumed_event(session_id,
             resumed_at,
             resumed_segment_id,
             None,
@@ -383,13 +406,15 @@ fn session_resumed_with_new_activity_creates_new_segment() {
     let resumed_segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(started_at))
+        .apply(session_started_event(session_id,started_at))
         .unwrap();
 
     session
         .apply(activity_started_event(
+            session_id,
             activity_at,
             first_segment_id,
             first_activity,
@@ -397,11 +422,11 @@ fn session_resumed_with_new_activity_creates_new_segment() {
         .unwrap();
 
     session
-        .apply(session_paused_event(paused_at))
+        .apply(session_paused_event(session_id,paused_at))
         .unwrap();
 
     session
-        .apply(session_resumed_event(
+        .apply(session_resumed_event(session_id,
             resumed_at,
             resumed_segment_id,
             Some(second_activity),
@@ -450,13 +475,15 @@ fn session_completed_closes_active_segment_and_calculates_duration() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(started_at))
+        .apply(session_started_event(session_id, started_at))
         .unwrap();
 
     session
         .apply(activity_started_event(
+            session_id,
             activity_at,
             segment_id,
             activity_definition_id,
@@ -464,7 +491,7 @@ fn session_completed_closes_active_segment_and_calculates_duration() {
         .unwrap();
 
     session
-        .apply(session_completed_event(completed_at))
+        .apply(session_completed_event(session_id, completed_at))
         .unwrap();
 
     assert_eq!(session.state, SessionState::Completed);
@@ -508,17 +535,18 @@ fn activity_edited_creates_new_segment() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(session_started_at))
+        .apply(session_started_event(session_id, session_started_at))
         .unwrap();
 
     session
-        .apply(session_completed_event(session_completed_at))
+        .apply(session_completed_event(session_id, session_completed_at))
         .unwrap();
 
     session
-        .apply(activity_edited_event(
+        .apply(activity_edited_event(session_id,
             session_completed_at + Duration::minutes(5),
             segment_id,
             activity_definition_id,
@@ -568,13 +596,14 @@ fn activity_edited_updates_existing_segment() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(session_started_at))
+        .apply(session_started_event(session_id,session_started_at))
         .unwrap();
 
     session
-        .apply(activity_started_event(
+        .apply(activity_started_event(session_id,
             activity_started_at,
             segment_id,
             original_activity,
@@ -582,11 +611,12 @@ fn activity_edited_updates_existing_segment() {
         .unwrap();
 
     session
-        .apply(session_completed_event(session_completed_at))
+        .apply(session_completed_event(session_id,session_completed_at))
         .unwrap();
 
     session
         .apply(activity_edited_event(
+            session_id,
             session_completed_at + Duration::minutes(5),
             segment_id,
             edited_activity,
@@ -633,13 +663,14 @@ fn activity_deleted_removes_segment() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(session_started_at))
+        .apply(session_started_event(session_id, session_started_at))
         .unwrap();
 
     session
-        .apply(activity_started_event(
+        .apply(activity_started_event(session_id,
             activity_started_at,
             segment_id,
             activity_definition_id,
@@ -647,11 +678,11 @@ fn activity_deleted_removes_segment() {
         .unwrap();
 
     session
-        .apply(session_completed_event(session_completed_at))
+        .apply(session_completed_event(session_id, session_completed_at))
         .unwrap();
 
     session
-        .apply(activity_deleted_event(
+        .apply(activity_deleted_event(session_id,
             session_completed_at + Duration::minutes(5),
             segment_id,
         ))
@@ -687,13 +718,14 @@ fn session_edited_updates_time_range() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(original_started_at))
+        .apply(session_started_event(session_id, original_started_at))
         .unwrap();
 
     session
-        .apply(activity_started_event(
+        .apply(activity_started_event(session_id,
             activity_started_at,
             segment_id,
             activity_definition_id,
@@ -701,11 +733,11 @@ fn session_edited_updates_time_range() {
         .unwrap();
 
     session
-        .apply(session_completed_event(original_completed_at))
+        .apply(session_completed_event(session_id, original_completed_at))
         .unwrap();
 
     session
-        .apply(session_edited_event(
+        .apply(session_edited_event(session_id,
             original_completed_at + Duration::minutes(5),
             edited_started_at,
             edited_completed_at,
@@ -745,17 +777,18 @@ fn activity_deleted_fails_when_segment_not_found() {
     let completed_at = started_at + Duration::hours(1);
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(started_at))
+        .apply(session_started_event(session_id, started_at))
         .unwrap();
 
     session
-        .apply(session_completed_event(completed_at))
+        .apply(session_completed_event(session_id, completed_at))
         .unwrap();
 
     let result = session.apply(
-        activity_deleted_event(
+        activity_deleted_event(session_id, 
             completed_at + Duration::minutes(1),
             Uuid::new_v4(),
         ),
@@ -790,14 +823,16 @@ fn activity_edited_fails_when_segments_overlap() {
     let second_activity = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(session_started_at))
+        .apply(session_started_event(session_id,session_started_at))
         .unwrap();
 
     // Primer segmento
     session
         .apply(activity_edited_event(
+            session_id,
             session_completed_at + Duration::minutes(1),
             first_segment_id,
             first_activity,
@@ -810,6 +845,7 @@ fn activity_edited_fails_when_segments_overlap() {
     // Segundo segmento
     session
         .apply(activity_edited_event(
+            session_id,
             session_completed_at + Duration::minutes(2),
             second_segment_id,
             second_activity,
@@ -822,6 +858,7 @@ fn activity_edited_fails_when_segments_overlap() {
     // Intentamos editar el segundo para que se cruce con el primero.
     let result = session.apply(
         activity_edited_event(
+            session_id,
             session_completed_at + Duration::minutes(3),
             second_segment_id,
             second_activity,
@@ -853,17 +890,18 @@ fn activity_edited_fails_when_invalid_time_range() {
         session_started_at + Duration::hours(2);
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(session_started_at))
+        .apply(session_started_event(session_id, session_started_at))
         .unwrap();
 
     session
-        .apply(session_completed_event(session_completed_at))
+        .apply(session_completed_event(session_id, session_completed_at))
         .unwrap();
 
     let result = session.apply(
-        activity_edited_event(
+        activity_edited_event(session_id,
             session_completed_at + Duration::minutes(1),
             Uuid::new_v4(),
             Uuid::new_v4(),
@@ -904,13 +942,14 @@ fn session_edited_fails_when_segment_outside_session() {
     let segment_id = Uuid::new_v4();
 
     let mut session = new_session();
+    let session_id = session.id;
 
     session
-        .apply(session_started_event(session_started_at))
+        .apply(session_started_event(session_id, session_started_at))
         .unwrap();
 
     session
-        .apply(activity_started_event(
+        .apply(activity_started_event(session_id,
             activity_started_at,
             segment_id,
             activity_definition_id,
@@ -918,11 +957,11 @@ fn session_edited_fails_when_segment_outside_session() {
         .unwrap();
 
     session
-        .apply(session_completed_event(session_completed_at))
+        .apply(session_completed_event(session_id, session_completed_at))
         .unwrap();
 
     let result = session.apply(
-        session_edited_event(
+        session_edited_event(session_id,
             session_completed_at + Duration::minutes(5),
             edited_started_at,
             session_completed_at,

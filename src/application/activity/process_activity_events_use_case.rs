@@ -1,10 +1,21 @@
+use uuid::Uuid;
+
+use crate::domain::activity::{
+    activity_event::{
+        ActivityEvent,
+        ActivityEventPayload,
+    },
+    activity_session::ActivitySession,
+};
+
 use super::{
     activity_event_repository::ActivityEventRepository,
     activity_session_repository::ActivitySessionRepository,
     errors::ApplicationError,
     process_activity_events_request::ProcessActivityEventsRequest,
-    process_actitity_events_response::ProcessActivityEventsResponse,
-}
+    process_activity_events_response::ProcessActivityEventsResponse,
+};
+
 
 pub struct ProcessActivityEventsUseCase<
     S: ActivitySessionRepository,
@@ -14,10 +25,6 @@ pub struct ProcessActivityEventsUseCase<
     event_repository: E,
 }
 
-pub enum SessionLoadResult{
-    Existing(ActivitySession),
-    New(ActivitySession),
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PersistenceOperation{
@@ -52,16 +59,32 @@ where
 
         let teacher_id = request.teacher_id;
 
+        let mut events = request.events;
+
+        Self::sort_events_in_place(&mut events);
+        
+        let grouped_events = Self::group_events_by_session(events);
+
         let mut response = ProcessActivityEventsResponse {
             accepted: Vec::new(),
             ignored: Vec::new(),
             rejected: Vec::new(),
         };
 
-        for event in request.events{
-            self.process_event(
+        for (_, session_events) in grouped_events{
+
+            let session_events = self.filter_new_events(
+                session_events,
+                &mut response,
+            )?;
+
+            if session_events.is_empty(){
+                continue;
+            }
+
+            self.process_session_events(
                 teacher_id,
-                event,
+                session_events,
                 &mut response,
             )?;
         }
@@ -73,7 +96,7 @@ where
         &self,
         teacher_id: Uuid,
         event: &ActivityEvent,
-    ) -> Result<(SessionLoadResult, PersistenceOperation), ApplicationError>{
+    ) -> Result<(ActivitySession, PersistenceOperation), ApplicationError>{
         
         if let Some(session) = self
             .session_repository
@@ -87,16 +110,14 @@ where
 
         match &event.payload {
             ActivityEventPayload::SessionStarted => {
-                Ok(
-                    SessionLoadResult::new(
-                        ActivitySession::new(
+                Ok((
+                    ActivitySession::new(
                             event.session_id,
                             teacher_id,
-                            event.ocurred_at(),
+                            event.occurred_at(),
                         ),
                         PersistenceOperation::Insert,
-                    )
-                )
+                    ))
             }
 
             _ => Err(ApplicationError::SessionNotFound),
@@ -105,9 +126,9 @@ where
 
     fn persist(
         &self,
-        is_new: bool,
+        operation: PersistenceOperation,
         session: &ActivitySession,
-        event: &ActivityEvent,
+        events: &[ActivityEvent],
     ) -> Result<(), ApplicationError>{
         
         match operation {
@@ -123,17 +144,103 @@ where
             }
         }
 
-        self.event_repository
-            .save(event)?;
+        for event in events {
+            self.event_repository
+                .save(event)?;
+        }
 
         Ok(())
     }
+
+    fn group_events_by_session(
+        events: Vec<ActivityEvent>,
+    ) -> Vec<(Uuid, Vec<ActivityEvent>)>{
+        let mut groups: Vec<(Uuid, Vec<ActivityEvent>)> = Vec::new();
+
+        for event in events {
+
+            if let Some((_, session_events)) = groups
+                .iter_mut()
+                .find(|(session_id, _)| *session_id == event.session_id)
+            {
+                session_events.push(event);
+            } else {
+                groups.push((
+                    event.session_id,
+                    vec![event],
+                ));
+            }
+        }
+
+        groups
+    }
+
+    fn process_session_events(
+        &self,
+        teacher_id: Uuid,
+        events: Vec<ActivityEvent>,
+        response: &mut ProcessActivityEventsResponse,
+    ) -> Result<(), ApplicationError>{
+        //cargar sesión
+        let first_event = events
+            .first()
+            .ok_or(ApplicationError::EmptyBatch)?;
+
+        let (mut session, operation) =
+            self.load_or_create_session(
+                teacher_id,
+                first_event,
+            )?;
+        //aplicar todos los eventos
+        for event in &events {
+            session.apply(
+                event.clone(),
+            )?;
+        }
+        //persistir sesión
+        self.persist(
+            operation,
+            &session,
+            &events,
+        );
+        
+        for event in &events {
+            response.accepted.push(
+                event.metadata.id,
+            )
+        }
+        Ok(())
+    }
+
+    fn filter_new_events(
+        &self,
+        events: Vec<ActivityEvent>,
+        response: &mut ProcessActivityEventsResponse,
+    ) -> Result<Vec<ActivityEvent>, ApplicationError> {
+
+        let mut new_events = Vec::new();
+
+        for event in events {
+            if self.event_repository.exists(event.metadata.id)? {
+                response.ignored.push(
+                    event.metadata.id,
+                );
+                continue;
+            }
+            new_events.push(event);
+        }
+
+        Ok(new_events)
+    }
+
+
 /* Process_event  Responsabilidad capa de aplicación:
 1. Obtiene el agregado.
 2. Delega la lógica de negocio al dominio (apply()).
 3. Persiste el resultado.
 4. Construye la respuesta.
-*/
+
+No usado. Paso a procesar lotes de eventos
     fn process_event(
         &self,
         teacher_id: Uuid,
@@ -160,5 +267,30 @@ where
             .push(event.metadata.id);
 
         Ok(())
+    }
+    */
+
+    fn sort_events_in_place(
+        events: &mut Vec<ActivityEvent>,
+    ) {
+        events.sort_by(|a, b| {
+            a.occurred_at()
+                .cmp(&b.occurred_at())
+                .then(
+                    a.metadata.sequence_number.cmp(
+                        &b.metadata.sequence_number,
+                    ),
+                )
+        });
+    }
+
+    fn should_process(
+        &self,
+        event: &ActivityEvent,
+    ) -> Result<bool, ApplicationError>{
+        Ok(
+            !self.event_repository
+            .exists(event.metadata.id)?
+        )
     }
 }
