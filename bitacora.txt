@@ -9,3 +9,5 @@ Hasta aquí tenemos un agregado ActivitySession que:
 * ✅ Controla las transiciones de estado.
 * ✅ Valida todas las invariantes temporales.
 * ✅ Tiene una buena cobertura de pruebas unitarias.
+
+La orquestación pertenece a la capa de Aplicación

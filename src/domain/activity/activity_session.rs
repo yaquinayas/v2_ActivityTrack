@@ -381,6 +381,33 @@ impl ActivitySession {
         Ok(())
     }
 
+    pub fn rehydrate(
+        id: Uuid,
+        teacher_id: Uuid,
+        state: SessionState,
+        started_at: DateTime<Utc>,
+        ended_at: Option<DateTime<Utc>>,
+        total_duration_seconds: Option<i64>,
+        version: u64,
+        created_at: DateTime<Utc>,
+        updated_at: DateTime<Utc>,
+        segments: Vec<ActivitySegment>,
+    ) -> Self {
+
+        Self {
+            id,
+            teacher_id,
+            state,
+            started_at,
+            ended_at,
+            total_duration_seconds,
+            version,
+            created_at,
+            updated_at,
+            segments,
+        }
+    }
+
 
     //helpers
     //1.1

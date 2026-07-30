@@ -1,4 +1,5 @@
 use super::errors::ActivityDomainError;
+use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
@@ -65,5 +66,56 @@ impl SessionState {
 
     pub fn is_closed(self) -> bool {
         matches!(self, SessionState::Completed | SessionState::Cancelled)
+    }
+}
+
+impl fmt::Display for SessionState {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
+        let value = match self {
+            SessionState::Started => "Started",
+            SessionState::Paused => "Paused",
+            SessionState::Completed => "Completed",
+            SessionState::Cancelled => "Cancelled",
+        };
+        write!(f, "{value}")
+    }
+}
+
+impl TryFrom<String> for SessionState {
+    type Error = ActivityDomainError;
+
+    fn try_from(
+        value: String,
+    ) -> Result<Self, Self::Error> {
+        SessionState::try_from(value.as_str())
+    }
+}
+
+impl TryFrom<&str> for SessionState {
+    type Error = ActivityDomainError;
+
+    fn try_from(
+        value: &str,
+    ) -> Result<Self, Self::Error> {
+
+        match value {
+
+            "Started" => Ok(SessionState::Started),
+
+            "Paused" => Ok(SessionState::Paused),
+
+            "Completed" => Ok(SessionState::Completed),
+
+            "Cancelled" => Ok(SessionState::Cancelled),
+
+            _ => Err(
+                ActivityDomainError::InvalidSessionState(
+                    value.to_string(),
+                ),
+            ),
+        }
     }
 }

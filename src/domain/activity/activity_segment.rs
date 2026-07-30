@@ -99,7 +99,31 @@ impl ActivitySegment {
         self.started_at < other_end 
             && self_end > other.started_at
     }
+/*mapper necesita una sesión existente
+permite que un agregado persistido vuelva a existir en memoria
 
-    
+no se llama a edit o new. Solo se reconstruye el objeto
+*/
+    pub fn rehydrate(
+        id: Uuid,
+        activity_definition_id: Uuid,
+        started_at: DateTime<Utc>,
+        ended_at: Option<DateTime<Utc>>,
+        notes: Option<String>,
+        version: u64,
+        created_at: DateTime<Utc>,
+        updated_at: DateTime<Utc>,
+    ) -> Self {
 
+        Self {
+            id,
+            activity_definition_id,
+            started_at,
+            ended_at,
+            notes,
+            version,
+            created_at,
+            updated_at,
+        }
+    }
 }
