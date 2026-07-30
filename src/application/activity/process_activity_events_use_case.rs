@@ -18,11 +18,12 @@ use super::{
 
 
 pub struct ProcessActivityEventsUseCase<
+    'a,
     S: ActivitySessionRepository,
     E: ActivityEventRepository,
 > {
-    session_repository: S,
-    event_repository: E,
+    session_repository: &'a S,
+    event_repository: &'a E,
 }
 
 
@@ -32,15 +33,15 @@ enum PersistenceOperation{
     Update,
 }
 
-impl<S, E> ProcessActivityEventsUseCase<S, E>
+impl<'a, S, E> ProcessActivityEventsUseCase<'a, S, E>
 where
     S: ActivitySessionRepository,
     E: ActivityEventRepository,
 {
 
     pub fn new(
-        session_repository: S,
-        event_repository: E,
+        session_repository: &'a S,
+        event_repository: &'a E,
     ) -> Self {
         Self {
             session_repository,

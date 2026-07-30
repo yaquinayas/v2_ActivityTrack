@@ -105,8 +105,8 @@ fn execute_returns_error_when_batch_is_empty() {
 
     let use_case =
         ProcessActivityEventsUseCase::new(
-            session_repository,
-            event_repository,
+            &session_repository,
+            &event_repository,
         );
 
     let request =
@@ -155,8 +155,8 @@ fn execute_returns_error_when_first_event_is_not_session_started() {
 
     let use_case =
         ProcessActivityEventsUseCase::new(
-            session_repository,
-            event_repository,
+            &session_repository,
+            &event_repository,
         );
 
 
@@ -179,14 +179,10 @@ fn execute_fails_entire_batch_when_one_event_is_invalid() {
     let event_repository =
         InMemoryActivityEventRepository::new();
 
-    let session_repo_clone = session_repository.clone();
-    let event_repo_clone = event_repository.clone();
-
-
     let use_case =
         ProcessActivityEventsUseCase::new(
-            session_repo_clone,
-            event_repo_clone,
+            &session_repository,
+            &event_repository,
         );
 
     let teacher_id = Uuid::new_v4();
@@ -266,14 +262,10 @@ fn execute_processes_multiple_sessions_in_same_batch() {
     let event_repository =
         InMemoryActivityEventRepository::new();
 
-    let session_repo_clone = session_repository.clone();
-    let event_repo_clone = event_repository.clone();
-
-
     let use_case =
         ProcessActivityEventsUseCase::new(
-            session_repo_clone,
-            event_repo_clone,
+            &session_repository,
+            &event_repository,
         );
 
     let request = ProcessActivityEventsRequest {
