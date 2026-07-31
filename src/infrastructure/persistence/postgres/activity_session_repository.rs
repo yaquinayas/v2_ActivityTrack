@@ -2,10 +2,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
-    application::activity::repository::{
-        ActivitySessionRepository,
-        RepositoryError,
+    application::activity::activity_session_repository::{
+        ActivitySessionRepository,     
     },
+    domain::activity::repository_error::RepositoryError,
     domain::activity::activity_session::ActivitySession,
 };
 

@@ -41,6 +41,6 @@ pub enum ActivityDomainError {
     #[error("No previous activity found to resume.")]
     NoPreviousActivity,
 
-    
+    #[error("Estado invalido: {0}")]
     InvalidSessionState(String),
 }

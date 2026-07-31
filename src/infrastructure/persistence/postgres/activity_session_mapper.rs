@@ -1,6 +1,6 @@
-use uuid:Uuid;
+use uuid::Uuid;
 
-use crate::application::activity::repository::RepositoryError;
+use crate::domain::activity::repository_error::RepositoryError;
 use crate::{
     domain::activity::{
         activity_segment::ActivitySegment,
@@ -58,7 +58,7 @@ fn segment_from_row(
         row.started_at,
         row.ended_at,
         row.notes,
-        row.version as u64,
+        row.version as i32,
         row.created_at,
         row.updated_at,
     )
@@ -87,7 +87,7 @@ pub fn session_from_rows(
             session_row.started_at,
             session_row.ended_at,
             session_row.total_duration_seconds,
-            session_row.version as u64,
+            session_row.version as i32,
             session_row.created_at,
             session_row.updated_at,
             segments,

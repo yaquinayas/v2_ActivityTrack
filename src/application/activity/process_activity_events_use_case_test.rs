@@ -1,5 +1,6 @@
 use uuid::Uuid;
 use chrono::{Utc, Duration};
+use tokio;
 
 use crate::application::activity::{
 {
@@ -95,8 +96,8 @@ fn session_completed_event(
 }
 
 /*End Helpers */
-#[test]
-fn execute_returns_error_when_batch_is_empty() {
+#[tokio::test]
+async fn execute_returns_error_when_batch_is_empty() {
     let session_repository =
     InMemoryActivitySessionRepository::new();
 
@@ -116,7 +117,7 @@ fn execute_returns_error_when_batch_is_empty() {
         };
 
     let result =
-        use_case.execute(request);
+        use_case.execute(request).await;
 
     assert!(result.is_err());
 
@@ -126,8 +127,8 @@ fn execute_returns_error_when_batch_is_empty() {
     );
 }
 
-#[test]
-fn execute_returns_error_when_first_event_is_not_session_started() {
+#[tokio::test]
+async fn execute_returns_error_when_first_event_is_not_session_started() {
 
     let teacher_id = Uuid::new_v4();
     let session_id = Uuid::new_v4();
@@ -160,7 +161,7 @@ fn execute_returns_error_when_first_event_is_not_session_started() {
         );
 
 
-    let result = use_case.execute(request);
+    let result = use_case.execute(request).await;
 
     assert!(result.is_err());
 
@@ -170,8 +171,8 @@ fn execute_returns_error_when_first_event_is_not_session_started() {
     );
 }
 
-#[test]
-fn execute_fails_entire_batch_when_one_event_is_invalid() {
+#[tokio::test]
+async fn execute_fails_entire_batch_when_one_event_is_invalid() {
 
     let session_repository =
         InMemoryActivitySessionRepository::new();
@@ -234,7 +235,7 @@ fn execute_fails_entire_batch_when_one_event_is_invalid() {
         };
 
     let result =
-        use_case.execute(request);
+        use_case.execute(request).await;
 
     assert!(result.is_err());
 
@@ -249,8 +250,8 @@ fn execute_fails_entire_batch_when_one_event_is_invalid() {
     );
 }
 
-#[test]
-fn execute_processes_multiple_sessions_in_same_batch() {
+#[tokio::test]
+async fn execute_processes_multiple_sessions_in_same_batch() {
     let teacher_id = Uuid::new_v4();
     let session_a = Uuid::new_v4();
     let session_b = Uuid::new_v4();
@@ -297,6 +298,7 @@ fn execute_processes_multiple_sessions_in_same_batch() {
     let response =
         use_case
             .execute(request)
+            .await
             .unwrap();
     assert_eq!(
         response.accepted.len(),

@@ -1,6 +1,6 @@
 mod domain; 
 mod application;
-mod persistence;
+mod infrastructure;
 
 fn main() {
     println!("Hello, world!");

@@ -49,7 +49,7 @@ where
         }
     }
 
-    pub fn execute(
+    pub async fn execute(
         &self,
         request: ProcessActivityEventsRequest,
     ) -> Result<ProcessActivityEventsResponse, ApplicationError> {

@@ -15,4 +15,10 @@ pub enum RepositoryError {
     #[error("Unexpected repository error.")]
     Unexpected,
 
+   /* #[error("Database error: {0}")]
+    DatabaseError(#[from] sqlx::Error),  // Para errores de sqlx
+*/
+    #[error("Mapping error: {0}")]
+    MappingError(String),  // Para errores de mapeo
+
 }

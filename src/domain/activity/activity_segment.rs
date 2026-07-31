@@ -110,7 +110,7 @@ no se llama a edit o new. Solo se reconstruye el objeto
         started_at: DateTime<Utc>,
         ended_at: Option<DateTime<Utc>>,
         notes: Option<String>,
-        version: u64,
+        version: i32,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Self {

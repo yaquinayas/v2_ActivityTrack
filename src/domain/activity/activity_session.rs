@@ -388,7 +388,7 @@ impl ActivitySession {
         started_at: DateTime<Utc>,
         ended_at: Option<DateTime<Utc>>,
         total_duration_seconds: Option<i64>,
-        version: u64,
+        version: i32,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
         segments: Vec<ActivitySegment>,
