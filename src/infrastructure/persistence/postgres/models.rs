@@ -5,7 +5,7 @@ use uuid::Uuid;
 /// ===============================
 /// activity_sessions
 /// ===============================
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ActivitySessionRow {
     pub id: Uuid,
     pub teacher_id: Uuid,
@@ -21,7 +21,7 @@ pub struct ActivitySessionRow {
 /// ===============================
 /// activity_segments
 /// ===============================
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ActivitySegmentRow {
     pub id: Uuid,
     pub session_id: Uuid,
@@ -37,7 +37,7 @@ pub struct ActivitySegmentRow {
 /// ===============================
 /// activity_events
 /// ===============================
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ActivityEventRow {
     pub id: Uuid,
     pub session_id: Uuid,
