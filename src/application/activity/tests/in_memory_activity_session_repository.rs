@@ -1,3 +1,5 @@
+use async_trait::async_trait;
+
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -44,10 +46,11 @@ impl InMemoryActivitySessionRepository {
     }
 }
 //impl trait
+#[async_trait (?Send)]
 impl ActivitySessionRepository
     for InMemoryActivitySessionRepository
 {
-    fn find_by_id(
+    async fn find_by_id(
         &self,
         id: Uuid,
     ) -> Result<Option<ActivitySession>, RepositoryError> {
@@ -60,8 +63,8 @@ impl ActivitySessionRepository
         )
     }
 
-    fn insert(
-        &self,
+    async fn insert(
+        &mut self,
         session: &ActivitySession,
     ) -> Result<(), RepositoryError> {
 
@@ -72,8 +75,8 @@ impl ActivitySessionRepository
         Ok(())
     }
 
-    fn update(
-        &self,
+    async fn update(
+        &mut self,
         session: &ActivitySession,
     ) -> Result<(), RepositoryError> {
 

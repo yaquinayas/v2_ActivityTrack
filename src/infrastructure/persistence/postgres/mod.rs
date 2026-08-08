@@ -3,3 +3,4 @@ pub mod activity_event_repository;
 pub mod activity_session_mapper;
 pub mod activity_session_repository;
 pub mod models;
+pub mod persistence_service;

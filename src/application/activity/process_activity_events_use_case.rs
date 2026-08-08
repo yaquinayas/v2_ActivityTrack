@@ -21,9 +21,12 @@ pub struct ProcessActivityEventsUseCase<
     'a,
     S: ActivitySessionRepository,
     E: ActivityEventRepository,
-> {
-    session_repository: &'a S,
-    event_repository: &'a E,
+> where
+    S: ActivitySessionRepository,
+    E: ActivityEventRepository,
+{
+    session_repository: &'a mut S,
+    event_repository: &'a mut E,
 }
 
 
@@ -40,8 +43,8 @@ where
 {
 
     pub fn new(
-        session_repository: &'a S,
-        event_repository: &'a E,
+        session_repository: &'a mut S,
+        event_repository: &'a mut E,
     ) -> Self {
         Self {
             session_repository,
@@ -50,7 +53,7 @@ where
     }
 
     pub async fn execute(
-        &self,
+        &mut self,
         request: ProcessActivityEventsRequest,
     ) -> Result<ProcessActivityEventsResponse, ApplicationError> {
         
@@ -77,7 +80,7 @@ where
             let session_events = self.filter_new_events(
                 session_events,
                 &mut response,
-            )?;
+            ).await?;
 
             if session_events.is_empty(){
                 continue;
@@ -87,21 +90,22 @@ where
                 teacher_id,
                 session_events,
                 &mut response,
-            )?;
+            ).await?;
         }
         
         Ok(response)
     }
 
-    fn load_or_create_session(
-        &self,
+    async fn load_or_create_session(
+        &mut self,
         teacher_id: Uuid,
         event: &ActivityEvent,
     ) -> Result<(ActivitySession, PersistenceOperation), ApplicationError>{
         
         if let Some(session) = self
             .session_repository
-            .find_by_id(event.session_id)?
+            .find_by_id(event.session_id)
+            .await?
         {
             return Ok((
                 session,
@@ -125,8 +129,8 @@ where
         }
     }
 
-    fn persist(
-        &self,
+    async fn persist(
+        &mut self,
         operation: PersistenceOperation,
         session: &ActivitySession,
         events: &[ActivityEvent],
@@ -136,12 +140,14 @@ where
 
             PersistenceOperation::Insert => {
                 self.session_repository
-                    .insert(session)?;
+                    .insert(session)
+                    .await?;
             }
 
             PersistenceOperation::Update => {
                 self.session_repository
-                    .update(session)?;
+                    .update(session)
+                    .await?;
             }
         }
 
@@ -176,8 +182,8 @@ where
         groups
     }
 
-    fn process_session_events(
-        &self,
+    async fn process_session_events(
+        &mut self,
         teacher_id: Uuid,
         events: Vec<ActivityEvent>,
         response: &mut ProcessActivityEventsResponse,
@@ -191,7 +197,7 @@ where
             self.load_or_create_session(
                 teacher_id,
                 first_event,
-            )?;
+            ).await?;
         //aplicar todos los eventos
         for event in &events {
             session.apply(
@@ -203,7 +209,7 @@ where
             operation,
             &session,
             &events,
-        );
+        ).await?;
         
         for event in &events {
             response.accepted.push(
@@ -213,7 +219,7 @@ where
         Ok(())
     }
 
-    fn filter_new_events(
+    async fn filter_new_events(
         &self,
         events: Vec<ActivityEvent>,
         response: &mut ProcessActivityEventsResponse,

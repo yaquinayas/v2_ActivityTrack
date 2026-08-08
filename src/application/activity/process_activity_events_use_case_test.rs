@@ -1,4 +1,5 @@
 use uuid::Uuid;
+use async_trait::async_trait;
 use chrono::{Utc, Duration};
 use tokio;
 
@@ -98,16 +99,16 @@ fn session_completed_event(
 /*End Helpers */
 #[tokio::test]
 async fn execute_returns_error_when_batch_is_empty() {
-    let session_repository =
+    let mut session_repository =
     InMemoryActivitySessionRepository::new();
 
-    let event_repository =
+    let mut event_repository =
         InMemoryActivityEventRepository::new();
 
-    let use_case =
+    let mut use_case =
         ProcessActivityEventsUseCase::new(
-            &session_repository,
-            &event_repository,
+            &mut session_repository,
+            &mut event_repository,
         );
 
     let request =
@@ -148,16 +149,16 @@ async fn execute_returns_error_when_first_event_is_not_session_started() {
         events: vec![event],
     };
 
-    let session_repository =
+    let mut session_repository =
         InMemoryActivitySessionRepository::new();
 
-    let event_repository =
+    let mut event_repository =
         InMemoryActivityEventRepository::new();
 
-    let use_case =
+    let mut use_case =
         ProcessActivityEventsUseCase::new(
-            &session_repository,
-            &event_repository,
+            &mut session_repository,
+            &mut event_repository,
         );
 
 
@@ -174,16 +175,16 @@ async fn execute_returns_error_when_first_event_is_not_session_started() {
 #[tokio::test]
 async fn execute_fails_entire_batch_when_one_event_is_invalid() {
 
-    let session_repository =
+    let mut session_repository =
         InMemoryActivitySessionRepository::new();
 
-    let event_repository =
+    let mut event_repository =
         InMemoryActivityEventRepository::new();
 
-    let use_case =
+    let mut use_case =
         ProcessActivityEventsUseCase::new(
-            &session_repository,
-            &event_repository,
+            &mut session_repository,
+            &mut event_repository,
         );
 
     let teacher_id = Uuid::new_v4();
@@ -257,16 +258,16 @@ async fn execute_processes_multiple_sessions_in_same_batch() {
     let session_b = Uuid::new_v4();
     let base = Utc::now();
 
-    let session_repository =
+    let mut session_repository =
         InMemoryActivitySessionRepository::new();
 
-    let event_repository =
+    let mut event_repository =
         InMemoryActivityEventRepository::new();
 
-    let use_case =
+    let mut use_case =
         ProcessActivityEventsUseCase::new(
-            &session_repository,
-            &event_repository,
+            &mut session_repository,
+            &mut event_repository,
         );
 
     let request = ProcessActivityEventsRequest {

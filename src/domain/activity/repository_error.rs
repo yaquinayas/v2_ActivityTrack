@@ -21,4 +21,7 @@ pub enum RepositoryError {
     #[error("Mapping error: {0}")]
     MappingError(String),  // Para errores de mapeo
 
+    #[error("DB error: {0}")]
+    DatabaseError(String),  // Para errores de mapeo
+
 }

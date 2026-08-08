@@ -5,9 +5,7 @@ use crate::application::activity::repository::{
     RepositoryError,
 };
 
-pub struct SqlxActivitySessionRepository {
-    pool: PgPool,
-}
+pub struct SqlxActivitySessionRepository;
 //Constructor
 impl SqlxActivitySessionRepository {
     pub fn new(pool: PgPool) -> Self {
