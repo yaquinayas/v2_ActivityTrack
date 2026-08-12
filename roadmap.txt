@@ -4,27 +4,27 @@ Creo que ya podemos dejar de diseñar y empezar a construir. Mi propuesta de des
 
 Sprint 1 – Dominio
 
-1. errors.rs
-2. event_type.rs
-3. activity_event.rs
-4. activity_segment.rs
-5. activity_session.rs
-6. Tests del agregado
+1. ✅ errors.rs
+2. ✅ event_type.rs
+3. ✅ activity_event.rs
+4. ✅ activity_segment.rs
+5. ✅ activity_session.rs
+6. ✅ Tests del agregado
 
 Sprint 2 – Aplicación
 
-7. ProcessActivityEventsUseCase
-8. Validación del lote
-9. Ordenamiento
-10. Idempotencia
+7. ✅ ProcessActivityEventsUseCase
+8. ✅ Validación del lote
+9. ✅ Ordenamiento
+10. ✅ Idempotencia
 
 Sprint 3 – Infraestructura
 
-11. Repositorios SQLx
-12. Transacciones
-13. Persistencia de activity_events
-14. Persistencia de activity_sessions
-15. Persistencia de activity_segments
+11. ✅ Repositorios SQLx
+12. ✅ Transacciones
+13. ✅ Persistencia de activity_events
+14. ✅ Persistencia de activity_sessions
+15. ✅ Persistencia de activity_segments
 
 Sprint 4 – Interfaces
 

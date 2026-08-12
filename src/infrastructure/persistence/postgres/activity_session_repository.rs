@@ -1,7 +1,6 @@
-use std::cell::RefCell;
-
 use async_trait::async_trait;
 use sqlx::{PgConnection, Postgres, Transaction};
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
@@ -16,11 +15,11 @@ use crate::infrastructure::persistence::postgres::{
 };
 
 pub struct SqlxActivitySessionRepository<'tx, 'conn> {
-    transaction: &'tx RefCell<Transaction<'conn, Postgres>>,
+    transaction: &'tx Mutex<Transaction<'conn, Postgres>>,
 }
 
 impl<'tx, 'conn> SqlxActivitySessionRepository<'tx, 'conn> {
-    pub fn new(transaction: &'tx RefCell<Transaction<'conn, Postgres>>) -> Self {
+    pub fn new(transaction: &'tx Mutex<Transaction<'conn, Postgres>>) -> Self {
         Self { transaction }
     }
 
@@ -66,10 +65,10 @@ impl<'tx, 'conn> SqlxActivitySessionRepository<'tx, 'conn> {
     }
 }
 
-#[async_trait(?Send)]
+#[async_trait]
 impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<ActivitySession>, RepositoryError> {
-        let mut transaction = self.transaction.borrow_mut();
+        let mut transaction = self.transaction.lock().await;
 
         let session_row = sqlx::query_as::<_, ActivitySessionRow>(
             r#"
@@ -124,7 +123,7 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
     async fn insert(&mut self, session: &ActivitySession) -> Result<(), RepositoryError> {
         let row = session_to_row(session);
 
-        let mut transaction = self.transaction.borrow_mut();
+        let mut transaction = self.transaction.lock().await;
 
         sqlx::query(
             r#"
@@ -165,7 +164,7 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
 
     async fn update(&mut self, session: &ActivitySession) -> Result<(), RepositoryError> {
         let row = session_to_row(session);
-        let mut transaction = self.transaction.borrow_mut();
+        let mut transaction = self.transaction.lock().await;
 
         sqlx::query(
             r#"

@@ -1,6 +1,5 @@
-use std::cell::RefCell;
-
 use sqlx::{PgPool, Postgres, Transaction};
+use tokio::sync::Mutex;
 
 use crate::{
     application::activity::{
@@ -32,7 +31,7 @@ impl PersistenceService {
         &self,
         request: ProcessActivityEventsRequest,
     ) -> Result<ProcessActivityEventsResponse, ApplicationError> {
-        let transaction = RefCell::new(self.begin_transaction().await?);
+        let transaction = Mutex::new(self.begin_transaction().await?);
 
         let result = {
             let mut session_repository = SqlxActivitySessionRepository::new(&transaction);

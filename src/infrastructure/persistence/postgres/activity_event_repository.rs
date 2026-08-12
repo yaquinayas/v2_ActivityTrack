@@ -1,7 +1,6 @@
-use std::cell::RefCell;
-
 use async_trait::async_trait;
 use sqlx::{Postgres, Transaction};
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
@@ -11,19 +10,19 @@ use crate::{
 };
 
 pub struct SqlxActivityEventRepository<'tx, 'conn> {
-    transaction: &'tx RefCell<Transaction<'conn, Postgres>>,
+    transaction: &'tx Mutex<Transaction<'conn, Postgres>>,
 }
 
 impl<'tx, 'conn> SqlxActivityEventRepository<'tx, 'conn> {
-    pub fn new(transaction: &'tx RefCell<Transaction<'conn, Postgres>>) -> Self {
+    pub fn new(transaction: &'tx Mutex<Transaction<'conn, Postgres>>) -> Self {
         Self { transaction }
     }
 }
 
-#[async_trait(?Send)]
+#[async_trait]
 impl<'tx, 'conn> ActivityEventRepository for SqlxActivityEventRepository<'tx, 'conn> {
     async fn exists(&self, event_id: Uuid) -> Result<bool, RepositoryError> {
-        let mut transaction = self.transaction.borrow_mut();
+        let mut transaction = self.transaction.lock().await;
 
         let exists = sqlx::query_scalar::<_, bool>(
             r#"
@@ -43,7 +42,7 @@ impl<'tx, 'conn> ActivityEventRepository for SqlxActivityEventRepository<'tx, 'c
 
     async fn save(&self, event: &ActivityEvent) -> Result<(), RepositoryError> {
         let row = event_to_row(event);
-        let mut transaction = self.transaction.borrow_mut();
+        let mut transaction = self.transaction.lock().await;
 
         sqlx::query(
             r#"

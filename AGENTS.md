@@ -1073,3 +1073,86 @@ NO rediseñes el dominio.
 NO hagas refactors no relacionados.
 
 Quiero terminar primero la persistencia SQLx.
+
+
+=================================================
+31. ESTADO ACTUAL — FASE 3 COMPLETADA
+=================================================
+
+La fase de Infrastructure/Persistence PostgreSQL quedó completada y validada.
+
+Implementado:
+
+- SqlxActivitySessionRepository.
+- SqlxActivityEventRepository.
+- mapeo de sesiones, segmentos y eventos.
+- persistencia de activity_sessions.
+- persistencia de activity_segments.
+- persistencia histórica de activity_events.
+- PersistenceService como coordinador transaccional.
+- una única transacción compartida para sesiones, segmentos y eventos.
+- commit cuando el batch termina correctamente.
+- rollback cuando el procesamiento o la persistencia falla.
+- idempotencia real por activity_events.id.
+- rehidratación de ActivitySession y sus segmentos.
+- actualización de sesiones mediante batches posteriores.
+
+El esquema PostgreSQL de referencia está documentado en:
+
+docs/database/schema.sql
+
+Los tests de integración PostgreSQL están en:
+
+src/infrastructure/persistence/postgres/integration_test.rs
+
+Cobertura verificada:
+
+- sesión abierta con total_duration_seconds NULL.
+- persistencia de sesión, segmento y eventos.
+- idempotencia al reenviar el mismo event_id.
+- rollback completo ante error de persistencia.
+- rehidratación de sesión y segmentos.
+- actualización mediante un segundo batch.
+- conservación del historial de eventos.
+- ausencia de segmentos duplicados después de actualizar.
+
+Resultado verificado al cerrar la fase:
+
+- 25 tests ejecutados.
+- 25 tests aprobados.
+- 0 tests fallidos.
+
+
+=================================================
+32. EJECUCIÓN DE TESTS
+=================================================
+
+Los tests de integración leen la conexión desde:
+
+TEST_DATABASE_URL
+
+definida localmente en el archivo .env, el cual no debe versionarse.
+
+Para evitar interferencias entre pruebas que comparten la misma base PostgreSQL,
+ejecutar la suite secuencialmente con:
+
+cargo test -- --test-threads=1
+
+Antes de ejecutar, la base indicada por TEST_DATABASE_URL debe existir y contener
+el esquema documentado en docs/database/schema.sql.
+
+
+=================================================
+33. SIGUIENTE FASE — INTERFACES HTTP
+=================================================
+
+El siguiente trabajo corresponde al Sprint 4:
+
+1. DTOs HTTP.
+2. mapping DTO -> Domain.
+3. endpoint POST /activity-events/batch.
+4. invocación de PersistenceService.
+5. respuesta HTTP con eventos accepted, ignored y rejected.
+
+Mantener las decisiones arquitectónicas existentes y no rediseñar Domain,
+Application ni la persistencia PostgreSQL al implementar la interfaz HTTP.

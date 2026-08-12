@@ -12,34 +12,33 @@ Hasta aquí tenemos un agregado ActivitySession que:
 
 La orquestación pertenece a la capa de Aplicación
 ---- Actividades ejecutadas ----
-1. Dominio — prácticamente terminado
-    * ActivityEvent
-    * ActivitySegment
-    * ActivitySession
-    * SessionState
-    * aplicación de eventos mediante session.apply(...)
-    * validaciones del agregado
-    * rehidratación desde persistencia
-    * tests del dominio
-2. Application — estamos aquí y ya compila
-    * ProcessActivityEventsUseCase
-    * recibe un batch
-    * valida batch vacío
-    * ordena eventos
-    * agrupa por session_id
-    * ignora eventos ya existentes
-    * carga/crea la sesión
-    * aplica los eventos al agregado
-    * persiste sesión y eventos
-    * genera accepted, ignored y rejected
-    * tests del use case ya vuelven a compilar
-3. Infrastructure — ya tenemos buena parte implementada
-    * ActivitySessionRepository
-    * mapper activity_session_mapper.rs
-    * modelos PostgreSQL
-    * SQLx
-    * persistencia de sesiones/segmentos
-    Aquí acabamos de corregir principalmente los problemas de async_trait, Transaction/Executor y referencias mutables.
+1. ✅ Dominio — prácticamente terminado
+    * ✅ ActivityEvent
+    * ✅ ActivitySegment
+    * ✅ ActivitySession
+    * ✅ SessionState
+    * ✅ aplicación de eventos mediante session.apply(...)
+    * ✅ validaciones del agregado
+    * ✅ rehidratación desde persistencia
+    * ✅ tests del dominio
+2. ✅ Application — ya compila
+    * ✅ ProcessActivityEventsUseCase
+    * ✅ recibe un batch
+    * ✅ valida batch vacío
+    * ✅ ordena eventos
+    * ✅ agrupa por session_id
+    * ✅ ignora eventos ya existentes
+    * ✅ carga/crea la sesión
+    * ✅ aplica los eventos al agregado
+    * ✅ persiste sesión y eventos
+    * ✅ genera accepted, ignored y rejected
+    * ✅ tests del use case
+3. ✅ Infrastructure — persistencia PostgreSQL terminada
+    * ✅ ActivitySessionRepository
+    * ✅ mapper activity_session_mapper.rs
+    * ✅ modelos PostgreSQL
+    * ✅ SQLx
+    * ✅ persistencia de sesiones/segmentos
 4. Interfaces / endpoints — todavía falta
     * DTO de entrada
     * endpoint HTTP para recibir el batch

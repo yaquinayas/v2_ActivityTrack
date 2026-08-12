@@ -1,7 +1,6 @@
-use std::cell::RefCell;
-
 use chrono::{Duration, Utc};
 use sqlx::{PgPool, postgres::PgPoolOptions};
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
@@ -424,7 +423,7 @@ async fn activity_session_repository_rehydrates_session_and_segments() {
         .await
         .expect("The session should be persisted before rehydration");
 
-    let transaction = RefCell::new(pool.begin().await.unwrap());
+    let transaction = Mutex::new(pool.begin().await.unwrap());
     let repository = SqlxActivitySessionRepository::new(&transaction);
     let session = repository
         .find_by_id(session_id)

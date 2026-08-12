@@ -1,72 +1,40 @@
-use std::{
-    cell::RefCell,
-    collections::HashMap,
-};
 use async_trait::async_trait;
+use std::{collections::HashMap, sync::Mutex};
 use uuid::Uuid;
 
-use crate::domain::activity::{
-    activity_event::ActivityEvent,
-    repository_error::RepositoryError,
-};
-use crate::application::activity::{
-    activity_event_repository::ActivityEventRepository,
-};
+use crate::application::activity::activity_event_repository::ActivityEventRepository;
+use crate::domain::activity::{activity_event::ActivityEvent, repository_error::RepositoryError};
 
-#[derive(Clone)]
 pub struct InMemoryActivityEventRepository {
-    events: RefCell<HashMap<Uuid, ActivityEvent>>,
+    events: Mutex<HashMap<Uuid, ActivityEvent>>,
 }
 
 impl InMemoryActivityEventRepository {
     pub fn new() -> Self {
         Self {
-            events: RefCell::new(HashMap::new()),
+            events: Mutex::new(HashMap::new()),
         }
     }
     pub fn len(&self) -> usize {
-        self.events.borrow().len()
+        self.events.lock().unwrap().len()
     }
 
-    pub fn get(
-        &self,
-        id: Uuid,
-    ) -> Option<ActivityEvent> {
-        self.events
-            .borrow()
-            .get(&id)
-            .cloned()
+    pub fn get(&self, id: Uuid) -> Option<ActivityEvent> {
+        self.events.lock().unwrap().get(&id).cloned()
     }
 }
-#[async_trait(?Send)]
-impl ActivityEventRepository
-    for InMemoryActivityEventRepository
-{
-    async fn exists(
-        &self,
-        id: Uuid,
-    ) -> Result<bool, RepositoryError> {
-
-        Ok(
-            self.events
-                .borrow()
-                .contains_key(&id)
-        )
+#[async_trait]
+impl ActivityEventRepository for InMemoryActivityEventRepository {
+    async fn exists(&self, id: Uuid) -> Result<bool, RepositoryError> {
+        Ok(self.events.lock().unwrap().contains_key(&id))
     }
 
-    async fn save(
-        &self,
-        event: &ActivityEvent,
-    ) -> Result<(), RepositoryError> {
-
+    async fn save(&self, event: &ActivityEvent) -> Result<(), RepositoryError> {
         self.events
-            .borrow_mut()
-            .insert(
-                event.metadata.id,
-                event.clone(),
-            );
+            .lock()
+            .unwrap()
+            .insert(event.metadata.id, event.clone());
 
         Ok(())
     }
-
 }
