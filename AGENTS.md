@@ -1039,40 +1039,27 @@ La prioridad NO es optimizar ni generalizar.
 
 La prioridad es:
 
-1. terminar persistencia
-2. tener integración PostgreSQL funcionando
-3. exponer POST /activity-events/batch
-4. poder enviar un batch real
-5. comprobar en PostgreSQL:
+1. mantener la persistencia PostgreSQL funcionando
+2. mantener POST /activity-events/batch funcionando
+3. poder enviar batches reales desde clientes HTTP
+4. comprobar en PostgreSQL:
    - session
    - segments
    - events
-6. mantener cargo test verde
+5. mantener cargo test verde
 
 
 =================================================
-30. INSTRUCCIÓN PARA CONTINUAR
+30. INSTRUCCIÓN HISTÓRICA — FASE 3
 =================================================
 
-Empieza inspeccionando el estado REAL de:
+Esta instrucción correspondía al trabajo previo sobre persistencia SQLx.
 
-src/infrastructure/persistence/postgres/activity_event_mapper.rs
+La implementación de activity_event_mapper.rs, activity_event_repository.rs,
+PersistenceService y la transacción compartida ya está terminada y validada.
 
-Confirma que event_to_row(), payload_to_json() y la conversión explícita de ActivityEventKind estén correctos.
-
-Ejecuta cargo test.
-
-Si está verde, continúa con:
-
-src/infrastructure/persistence/postgres/activity_event_repository.rs
-
-Implementa únicamente exists() y save() contra PostgreSQL.
-
-NO avances todavía a HTTP.
-NO rediseñes el dominio.
-NO hagas refactors no relacionados.
-
-Quiero terminar primero la persistencia SQLx.
+La restricción anterior de no avanzar a HTTP ya no está vigente porque la fase 3
+fue completada antes de iniciar la interfaz Axum.
 
 
 =================================================
@@ -1143,16 +1130,86 @@ el esquema documentado en docs/database/schema.sql.
 
 
 =================================================
-33. SIGUIENTE FASE — INTERFACES HTTP
+33. ESTADO ACTUAL — FASE 4 COMPLETADA
 =================================================
 
-El siguiente trabajo corresponde al Sprint 4:
+La interfaz HTTP fue implementada con Axum.
 
-1. DTOs HTTP.
-2. mapping DTO -> Domain.
-3. endpoint POST /activity-events/batch.
-4. invocación de PersistenceService.
-5. respuesta HTTP con eventos accepted, ignored y rejected.
+Implementado:
 
-Mantener las decisiones arquitectónicas existentes y no rediseñar Domain,
-Application ni la persistencia PostgreSQL al implementar la interfaz HTTP.
+- DTO de entrada para batches de eventos.
+- discriminador JSON event_type.
+- mapping DTO -> ProcessActivityEventsRequest y ActivityEvent.
+- DTO de respuesta HTTP.
+- endpoint POST /activity-events/batch.
+- router y handler Axum.
+- invocación de PersistenceService desde el handler.
+- respuesta con accepted, ignored y rejected.
+- errores de dominio y batch vacío como HTTP 400.
+- sesión inexistente como HTTP 404.
+- errores internos de persistencia como HTTP 500 sin exponer detalles.
+- JSON inválido como HTTP 422 mediante Axum.
+
+El servidor lee:
+
+- DATABASE_URL para la conexión PostgreSQL.
+- SERVER_ADDRESS para la dirección HTTP.
+
+Si SERVER_ADDRESS no está definido, se utiliza:
+
+127.0.0.1:3000
+
+El endpoint está disponible en:
+
+POST /activity-events/batch
+
+Para iniciar el servicio:
+
+cargo run
+
+La interfaz fue probada manualmente desde Postman y funciona correctamente.
+
+
+=================================================
+34. AJUSTE DE CONCURRENCIA PARA AXUM
+=================================================
+
+Axum exige que los futures de sus handlers implementen Send.
+
+Para cumplir este requisito sin cambiar el comportamiento funcional:
+
+- los contratos async_trait dejaron de usar ?Send.
+- los repositorios PostgreSQL comparten la transacción mediante tokio::sync::Mutex.
+- los repositorios in-memory usan std::sync::Mutex.
+- se conservaron las firmas funcionales, consultas SQL y semántica transaccional.
+
+
+=================================================
+35. PRUEBAS HTTP
+=================================================
+
+Los tests de DTOs y router están en:
+
+src/interfaces/http/activity_events_dto_test.rs
+src/interfaces/http/router_test.rs
+
+Cobertura HTTP verificada:
+
+- deserialización y mapping DTO -> Domain.
+- rechazo de event_type desconocido.
+- ruta inexistente.
+- batch válido desde HTTP hasta PostgreSQL.
+- respuesta accepted, ignored y rejected.
+- idempotencia HTTP al reenviar event_id.
+- HTTP 400 y rollback ante batch inválido.
+- persistencia de sesión, segmentos y eventos desde el endpoint.
+
+Resultado actual verificado:
+
+- 32 tests ejecutados.
+- 32 tests aprobados.
+- 0 tests fallidos.
+
+La suite completa debe continuar ejecutándose secuencialmente con:
+
+cargo test -- --test-threads=1

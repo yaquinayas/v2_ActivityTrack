@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     infrastructure::persistence::postgres::persistence_service::PersistenceService,
-    interfaces::http::router::create_router,
+    interfaces::http::router::{create_router, create_router_with_allowed_origin},
 };
 
 fn test_router() -> axum::Router {
@@ -96,6 +96,59 @@ async fn unknown_route_returns_not_found() {
 
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     assert!(serde_json::from_slice::<Value>(&body).is_err());
+}
+
+#[tokio::test]
+async fn health_route_returns_ok_without_database_access() {
+    let response = test_router()
+        .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn batch_route_accepts_cors_preflight_for_configured_origin() {
+    let pool = PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/activity_tracking_router_test")
+        .unwrap();
+    let router = create_router_with_allowed_origin(
+        Arc::new(PersistenceService::new(pool)),
+        "http://localhost:5173",
+    );
+
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/activity-events/batch")
+                .header("origin", "http://localhost:5173")
+                .header("access-control-request-method", "POST")
+                .header("access-control-request-headers", "content-type")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()["access-control-allow-origin"],
+        "http://localhost:5173"
+    );
+    assert!(
+        response.headers()["access-control-allow-methods"]
+            .to_str()
+            .unwrap()
+            .contains("POST")
+    );
+    assert!(
+        response.headers()["access-control-allow-headers"]
+            .to_str()
+            .unwrap()
+            .contains("content-type")
+    );
 }
 
 #[tokio::test]

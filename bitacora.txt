@@ -39,9 +39,22 @@ La orquestación pertenece a la capa de Aplicación
     * ✅ modelos PostgreSQL
     * ✅ SQLx
     * ✅ persistencia de sesiones/segmentos
-4. Interfaces / endpoints — todavía falta
-    * DTO de entrada
-    * endpoint HTTP para recibir el batch
-    * transformación DTO → ActivityEvent
-    * invocación del ProcessActivityEventsUseCase
-    * transformación de la respuesta a DTO HTTP
+4. ✅ Interfaces / endpoints — fase terminada
+    * ✅ DTO de entrada
+    * ✅ endpoint POST /activity-events/batch con Axum
+    * ✅ transformación DTO → ActivityEvent
+    * ✅ invocación transaccional mediante PersistenceService
+    * ✅ transformación de la respuesta a DTO HTTP
+    * ✅ respuesta con accepted, ignored y rejected
+    * ✅ traducción de errores de Application a códigos HTTP
+    * ✅ configuración mediante DATABASE_URL y SERVER_ADDRESS
+    * ✅ pruebas del router y del contrato JSON
+    * ✅ pruebas HTTP end-to-end contra PostgreSQL
+    * ✅ prueba manual satisfactoria desde Postman
+
+Estado de validación al cerrar la fase 4:
+
+* ✅ 32 tests aprobados.
+* ✅ 0 tests fallidos.
+* ✅ Endpoint validado desde HTTP hasta PostgreSQL.
+* ✅ Idempotencia y rollback verificados desde HTTP.

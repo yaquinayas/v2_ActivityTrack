@@ -28,6 +28,6 @@ Sprint 3 – Infraestructura
 
 Sprint 4 – Interfaces
 
-16. DTOs
-17. Endpoint POST /activity-events/batch
-18. Respuesta con eventos aceptados, ignorados y rechazados
+16. ✅ DTOs
+17. ✅ Endpoint POST /activity-events/batch
+18. ✅ Respuesta con eventos aceptados, ignorados y rechazados
