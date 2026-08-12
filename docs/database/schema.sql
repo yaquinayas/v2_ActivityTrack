@@ -1,0 +1,97 @@
+-- public.activity_sessions definition
+
+-- Drop table
+
+-- DROP TABLE public.activity_sessions;
+
+CREATE TABLE public.activity_sessions (
+	id uuid NOT NULL,
+	teacher_id uuid NOT NULL,
+	state text NOT NULL,
+	started_at timestamptz NOT NULL,
+	ended_at timestamptz NULL,
+	total_duration_seconds int8 NULL,
+	"version" int4 DEFAULT 1 NOT NULL,
+	created_at timestamptz NOT NULL,
+	updated_at timestamptz NOT NULL,
+	CONSTRAINT activity_sessions_pkey PRIMARY KEY (id)
+);
+CREATE INDEX idx_activity_session_teacher ON public.activity_sessions USING btree (teacher_id);
+CREATE INDEX idx_activity_sessions_started_at ON public.activity_sessions USING btree (started_at);
+CREATE INDEX idx_activity_sessions_state ON public.activity_sessions USING btree (state);
+CREATE INDEX idx_activity_sessions_teacher_id ON public.activity_sessions USING btree (teacher_id);
+CREATE INDEX idx_activity_sessions_updated_at ON public.activity_sessions USING btree (updated_at);
+CREATE UNIQUE INDEX uq_activity_session_id_version ON public.activity_sessions USING btree (id, version);
+
+-- public.activity_segments definition
+
+-- Drop table
+
+-- DROP TABLE public.activity_segments;
+
+CREATE TABLE public.activity_segments (
+	id uuid NOT NULL,
+	session_id uuid NOT NULL,
+	activity_definition_id uuid NOT NULL,
+	started_at timestamptz NOT NULL,
+	ended_at timestamptz NULL,
+	notes text NULL,
+	"version" int4 DEFAULT 1 NOT NULL,
+	created_at timestamptz NOT NULL,
+	updated_at timestamptz NOT NULL,
+	CONSTRAINT activity_segments_pkey PRIMARY KEY (id)
+);
+CREATE INDEX idx_activity_segments_activity ON public.activity_segments USING btree (activity_definition_id);
+CREATE INDEX idx_activity_segments_session ON public.activity_segments USING btree (session_id);
+CREATE INDEX idx_activity_segments_started_at ON public.activity_segments USING btree (started_at);
+
+
+-- public.activity_segments foreign keys
+
+ALTER TABLE public.activity_segments ADD CONSTRAINT fk_activity_segments_activity_definition FOREIGN KEY (activity_definition_id) REFERENCES public.activity_definitions(id);
+ALTER TABLE public.activity_segments ADD CONSTRAINT fk_activity_segments_session FOREIGN KEY (session_id) REFERENCES public.activity_sessions(id) ON DELETE CASCADE;
+
+-- public.activity_events definition
+
+-- Drop table
+
+-- DROP TABLE public.activity_events;
+
+CREATE TABLE public.activity_events (
+	id uuid NOT NULL,
+	session_id uuid NOT NULL,
+	device_id varchar(100) NOT NULL,
+	sequence_number int8 NOT NULL,
+	event_type varchar(50) NOT NULL,
+	occurred_at timestamptz NOT NULL,
+	payload_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+	created_at timestamptz NOT NULL,
+	metadata_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+	CONSTRAINT activity_events_pkey PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX idx_activity_events_device_sequence ON public.activity_events USING btree (device_id, sequence_number);
+CREATE INDEX idx_activity_events_occurred_at ON public.activity_events USING btree (occurred_at);
+CREATE INDEX idx_activity_events_session ON public.activity_events USING btree (session_id);
+
+
+-- public.activity_events foreign keys
+
+ALTER TABLE public.activity_events ADD CONSTRAINT fk_activity_events_session FOREIGN KEY (session_id) REFERENCES public.activity_sessions(id) ON DELETE CASCADE;
+
+-- public.activity_definitions definition
+
+-- Drop table
+
+-- DROP TABLE public.activity_definitions;
+
+CREATE TABLE public.activity_definitions (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	code varchar(100) NOT NULL,
+	"name" varchar(255) NOT NULL,
+	description text NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT activity_definitions_code_key UNIQUE (code),
+	CONSTRAINT activity_definitions_pkey PRIMARY KEY (id)
+);

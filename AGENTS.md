@@ -1,5 +1,10 @@
 CONTEXTO DEL PROYECTO — v2ActivityTrackingService
 =================================================
+## Database
+
+The consolidated PostgreSQL schema used by this service is documented at:
+
+`docs/database/schema.sql`
 
 Estoy desarrollando en Rust un microservicio llamado:
 
