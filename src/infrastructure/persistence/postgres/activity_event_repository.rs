@@ -11,14 +11,12 @@ use crate::{
 };
 
 pub struct SqlxActivityEventRepository<'tx, 'conn> {
-    transaction: RefCell<&'tx mut Transaction<'conn, Postgres>>,
+    transaction: &'tx RefCell<Transaction<'conn, Postgres>>,
 }
 
 impl<'tx, 'conn> SqlxActivityEventRepository<'tx, 'conn> {
-    pub fn new(transaction: &'tx mut Transaction<'conn, Postgres>) -> Self {
-        Self {
-            transaction: RefCell::new(transaction),
-        }
+    pub fn new(transaction: &'tx RefCell<Transaction<'conn, Postgres>>) -> Self {
+        Self { transaction }
     }
 }
 
@@ -37,7 +35,7 @@ impl<'tx, 'conn> ActivityEventRepository for SqlxActivityEventRepository<'tx, 'c
             "#,
         )
         .bind(event_id)
-        .fetch_one(&mut ***transaction)
+        .fetch_one(&mut **transaction)
         .await?;
 
         Ok(exists)
@@ -76,7 +74,7 @@ impl<'tx, 'conn> ActivityEventRepository for SqlxActivityEventRepository<'tx, 'c
         .bind(row.payload_json)
         .bind(row.metadata_json)
         .bind(row.created_at)
-        .execute(&mut ***transaction)
+        .execute(&mut **transaction)
         .await?;
 
         Ok(())

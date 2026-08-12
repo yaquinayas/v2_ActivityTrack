@@ -1,53 +1,35 @@
+use std::cell::RefCell;
+
 use async_trait::async_trait;
-use sqlx::{
-    PgPool,
-    PgConnection,
-    Postgres,
-    Transaction,
-};
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
-
 use crate::{
-    application::activity::activity_session_repository::{
-        ActivitySessionRepository,     
-    },
-    domain::activity::repository_error::RepositoryError,
+    application::activity::activity_session_repository::ActivitySessionRepository,
     domain::activity::activity_session::ActivitySession,
+    domain::activity::repository_error::RepositoryError,
 };
 
 use crate::infrastructure::persistence::postgres::{
-    activity_session_mapper::{
-        session_from_rows,
-        segment_to_row,
-        session_to_row,
-    },
-    models::{
-        ActivitySegmentRow,
-        ActivitySessionRow,
-    },
+    activity_session_mapper::{segment_to_row, session_from_rows, session_to_row},
+    models::{ActivitySegmentRow, ActivitySessionRow},
 };
 
-pub struct SqlxActivitySessionRepository {
-    pool: PgPool,
+pub struct SqlxActivitySessionRepository<'tx, 'conn> {
+    transaction: &'tx RefCell<Transaction<'conn, Postgres>>,
 }
 
-impl SqlxActivitySessionRepository {
-    pub fn new(
-        pool: PgPool,
-    ) -> Self {
-        Self { pool }
+impl<'tx, 'conn> SqlxActivitySessionRepository<'tx, 'conn> {
+    pub fn new(transaction: &'tx RefCell<Transaction<'conn, Postgres>>) -> Self {
+        Self { transaction }
     }
 
     async fn insert_segments(
         tx: &mut PgConnection,
         session: &ActivitySession,
-    ) -> Result<(), RepositoryError>{
+    ) -> Result<(), RepositoryError> {
         for segment in &session.segments {
-            let row = segment_to_row(
-                session.id,
-                segment,
-            );
+            let row = segment_to_row(session.id, segment);
             sqlx::query(
                 r#"
                 INSERT INTO activity_segments
@@ -66,7 +48,7 @@ impl SqlxActivitySessionRepository {
                 (
                     $1,$2,$3,$4,$5,$6,$7,$8,$9
                 )
-                "#
+                "#,
             )
             .bind(row.id)
             .bind(row.session_id)
@@ -85,13 +67,9 @@ impl SqlxActivitySessionRepository {
 }
 
 #[async_trait(?Send)]
-impl ActivitySessionRepository
-    for SqlxActivitySessionRepository
-{
-    async fn find_by_id(
-        &self,
-        id: Uuid,
-    ) -> Result<Option<ActivitySession>, RepositoryError> {
+impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<ActivitySession>, RepositoryError> {
+        let mut transaction = self.transaction.borrow_mut();
 
         let session_row = sqlx::query_as::<_, ActivitySessionRow>(
             r#"
@@ -107,10 +85,10 @@ impl ActivitySessionRepository
                 updated_at
             FROM activity_sessions
             WHERE id = $1
-            "#
+            "#,
         )
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut **transaction)
         .await?;
 
         let Some(session_row) = session_row else {
@@ -132,27 +110,22 @@ impl ActivitySessionRepository
             FROM activity_segments
             WHERE session_id = $1
             ORDER BY started_at
-            "#
+            "#,
         )
         .bind(id)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut **transaction)
         .await?;
 
-        let session = session_from_rows(
-            session_row,
-            segment_rows,
-        )?;
+        let session = session_from_rows(session_row, segment_rows)?;
 
         Ok(Some(session))
     }
 
-    async fn insert(
-        &mut self,
-        session: &ActivitySession,
-    ) -> Result<(), RepositoryError> {
+    async fn insert(&mut self, session: &ActivitySession) -> Result<(), RepositoryError> {
         let row = session_to_row(session);
 
-        let mut tx = self.pool.begin().await?;
+        let mut transaction = self.transaction.borrow_mut();
+
         sqlx::query(
             r#"
             INSERT INTO activity_sessions
@@ -171,7 +144,7 @@ impl ActivitySessionRepository
             (
                 $1,$2,$3,$4,$5,$6,$7,$8,$9
             )
-            "#
+            "#,
         )
         .bind(row.id)
         .bind(row.teacher_id)
@@ -182,29 +155,17 @@ impl ActivitySessionRepository
         .bind(row.version)
         .bind(row.created_at)
         .bind(row.updated_at)
-        .execute(&mut *tx)
+        .execute(&mut **transaction)
         .await?;
-        
 
-
-        Self::insert_segments(
-            &mut *tx, 
-            session,
-        ).await?;
-
-        tx.commit().await?;
+        Self::insert_segments(&mut **transaction, session).await?;
 
         Ok(())
     }
 
-    async fn update(
-        &mut self,
-        session: &ActivitySession,
-    ) -> Result<(), RepositoryError> {
-
-        let mut tx = self.pool.begin().await?;
-
+    async fn update(&mut self, session: &ActivitySession) -> Result<(), RepositoryError> {
         let row = session_to_row(session);
+        let mut transaction = self.transaction.borrow_mut();
 
         sqlx::query(
             r#"
@@ -217,7 +178,7 @@ impl ActivitySessionRepository
                 version = $6,
                 updated_at = $7
             WHERE id = $1
-            "#
+            "#,
         )
         .bind(row.id)
         .bind(row.state)
@@ -226,32 +187,24 @@ impl ActivitySessionRepository
         .bind(row.total_duration_seconds)
         .bind(row.version)
         .bind(row.updated_at)
-        .execute(&mut *tx)
+        .execute(&mut **transaction)
         .await?;
 
-        let result = sqlx::query(
+        sqlx::query(
             r#"
             DELETE
             FROM activity_segments
             WHERE session_id = $1
-            "#
+            "#,
         )
         .bind(session.id)
-        .execute(&mut *tx)
+        .execute(&mut **transaction)
         .await?;
 
-        Self::insert_segments(
-            &mut *tx, 
-            session,
-        ).await?;
+        Self::insert_segments(&mut **transaction, session).await?;
 
-        tx.commit().await?;
-
-        
         Ok(())
     }
-
-    
 }
 
 impl From<sqlx::Error> for RepositoryError {
@@ -259,4 +212,3 @@ impl From<sqlx::Error> for RepositoryError {
         RepositoryError::DatabaseError(error.to_string())
     }
 }
-
