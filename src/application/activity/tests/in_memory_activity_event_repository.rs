@@ -2,7 +2,7 @@ use std::{
     cell::RefCell,
     collections::HashMap,
 };
-
+use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::domain::activity::{
@@ -38,11 +38,11 @@ impl InMemoryActivityEventRepository {
             .cloned()
     }
 }
-
+#[async_trait(?Send)]
 impl ActivityEventRepository
     for InMemoryActivityEventRepository
 {
-    fn exists(
+    async fn exists(
         &self,
         id: Uuid,
     ) -> Result<bool, RepositoryError> {
@@ -54,7 +54,7 @@ impl ActivityEventRepository
         )
     }
 
-    fn save(
+    async fn save(
         &self,
         event: &ActivityEvent,
     ) -> Result<(), RepositoryError> {

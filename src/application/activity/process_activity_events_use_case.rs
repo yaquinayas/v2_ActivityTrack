@@ -153,7 +153,7 @@ where
 
         for event in events {
             self.event_repository
-                .save(event)?;
+                .save(event).await?;
         }
 
         Ok(())
@@ -228,7 +228,7 @@ where
         let mut new_events = Vec::new();
 
         for event in events {
-            if self.event_repository.exists(event.metadata.id)? {
+            if self.event_repository.exists(event.metadata.id).await? {
                 response.ignored.push(
                     event.metadata.id,
                 );
@@ -291,13 +291,14 @@ No usado. Paso a procesar lotes de eventos
         });
     }
 
-    fn should_process(
+    async fn should_process(
         &self,
         event: &ActivityEvent,
     ) -> Result<bool, ApplicationError>{
         Ok(
             !self.event_repository
-            .exists(event.metadata.id)?
+            .exists(event.metadata.id)
+            .await?
         )
     }
 }
