@@ -1,13 +1,22 @@
+use std::cell::RefCell;
+
 use chrono::{Duration, Utc};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
 use crate::{
-    application::activity::process_activity_events_request::ProcessActivityEventsRequest,
-    domain::activity::activity_event::{
-        ActivityEvent, ActivityEventMetadata, ActivityEventPayload,
+    application::activity::{
+        activity_session_repository::ActivitySessionRepository,
+        process_activity_events_request::ProcessActivityEventsRequest,
     },
-    infrastructure::persistence::postgres::persistence_service::PersistenceService,
+    domain::activity::{
+        activity_event::{ActivityEvent, ActivityEventMetadata, ActivityEventPayload},
+        session_state::SessionState,
+    },
+    infrastructure::persistence::postgres::{
+        activity_session_repository::SqlxActivitySessionRepository,
+        persistence_service::PersistenceService,
+    },
 };
 
 async fn test_pool() -> PgPool {
@@ -228,4 +237,338 @@ async fn process_activity_events_rolls_back_session_when_event_insert_fails() {
     assert!(!new_session_exists);
 
     delete_session(&pool, seed_session_id).await;
+}
+
+#[tokio::test]
+async fn process_activity_events_persists_open_session_with_null_duration() {
+    let pool = test_pool().await;
+    let service = PersistenceService::new(pool.clone());
+    let teacher_id = Uuid::new_v4();
+    let session_id = Uuid::new_v4();
+    let event_id = Uuid::new_v4();
+    let device_id = format!("test-{}", Uuid::new_v4());
+    let started_at = Utc::now();
+
+    let request = ProcessActivityEventsRequest {
+        teacher_id,
+        events: vec![event(
+            event_id,
+            session_id,
+            &device_id,
+            1,
+            started_at,
+            ActivityEventPayload::SessionStarted,
+        )],
+    };
+
+    let response = service
+        .process_activity_events(request)
+        .await
+        .expect("The open session should be committed");
+
+    let session = sqlx::query_as::<_, (String, Option<chrono::DateTime<Utc>>, Option<i64>)>(
+        r#"
+        SELECT state, ended_at, total_duration_seconds
+        FROM activity_sessions
+        WHERE id = $1
+        "#,
+    )
+    .bind(session_id)
+    .fetch_one(&pool)
+    .await
+    .expect("The open session should have been persisted");
+
+    let event_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM activity_events WHERE id = $1)")
+            .bind(event_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    assert_eq!(response.accepted, vec![event_id]);
+    assert!(response.ignored.is_empty());
+    assert_eq!(session.0, "Started");
+    assert!(session.1.is_none());
+    assert!(session.2.is_none());
+    assert!(event_exists);
+
+    delete_session(&pool, session_id).await;
+}
+
+#[tokio::test]
+async fn process_activity_events_ignores_an_existing_event_id() {
+    let pool = test_pool().await;
+    let service = PersistenceService::new(pool.clone());
+    let teacher_id = Uuid::new_v4();
+    let session_id = Uuid::new_v4();
+    let event_id = Uuid::new_v4();
+    let device_id = format!("test-{}", Uuid::new_v4());
+    let started_at = Utc::now();
+
+    let first_request = ProcessActivityEventsRequest {
+        teacher_id,
+        events: vec![event(
+            event_id,
+            session_id,
+            &device_id,
+            1,
+            started_at,
+            ActivityEventPayload::SessionStarted,
+        )],
+    };
+
+    let first_response = service
+        .process_activity_events(first_request)
+        .await
+        .expect("The first event should be committed");
+
+    let second_request = ProcessActivityEventsRequest {
+        teacher_id,
+        events: vec![event(
+            event_id,
+            session_id,
+            &device_id,
+            1,
+            started_at,
+            ActivityEventPayload::SessionStarted,
+        )],
+    };
+
+    let second_response = service
+        .process_activity_events(second_request)
+        .await
+        .expect("The duplicate event should be ignored");
+
+    let session_version: i32 =
+        sqlx::query_scalar("SELECT version FROM activity_sessions WHERE id = $1")
+            .bind(session_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    let event_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM activity_events WHERE id = $1")
+        .bind(event_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(first_response.accepted, vec![event_id]);
+    assert!(second_response.accepted.is_empty());
+    assert_eq!(second_response.ignored, vec![event_id]);
+    assert_eq!(session_version, 1);
+    assert_eq!(event_count, 1);
+
+    delete_session(&pool, session_id).await;
+}
+
+#[tokio::test]
+async fn activity_session_repository_rehydrates_session_and_segments() {
+    let pool = test_pool().await;
+    let service = PersistenceService::new(pool.clone());
+    let teacher_id = Uuid::new_v4();
+    let session_id = Uuid::new_v4();
+    let segment_id = Uuid::new_v4();
+    let activity_definition_id = Uuid::new_v4();
+    let device_id = format!("test-{}", Uuid::new_v4());
+    let started_at = Utc::now();
+    let segment_started_at = started_at + Duration::minutes(5);
+    let segment_ended_at = started_at + Duration::minutes(25);
+    let edited_at = segment_ended_at + Duration::minutes(1);
+
+    sqlx::query(
+        r#"
+        INSERT INTO activity_definitions
+            (id, code, name, active, created_at, updated_at)
+        VALUES
+            ($1, $2, $3, true, $4, $4)
+        "#,
+    )
+    .bind(activity_definition_id)
+    .bind(format!("test-{}", activity_definition_id))
+    .bind("Rehydration test activity")
+    .bind(started_at)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let request = ProcessActivityEventsRequest {
+        teacher_id,
+        events: vec![
+            event(
+                Uuid::new_v4(),
+                session_id,
+                &device_id,
+                1,
+                started_at,
+                ActivityEventPayload::SessionStarted,
+            ),
+            event(
+                Uuid::new_v4(),
+                session_id,
+                &device_id,
+                2,
+                edited_at,
+                ActivityEventPayload::ActivityEdited {
+                    segment_id,
+                    activity_definition_id,
+                    started_at: segment_started_at,
+                    ended_at: segment_ended_at,
+                    notes: Some("Rehydrated notes".to_string()),
+                },
+            ),
+        ],
+    };
+
+    service
+        .process_activity_events(request)
+        .await
+        .expect("The session should be persisted before rehydration");
+
+    let transaction = RefCell::new(pool.begin().await.unwrap());
+    let repository = SqlxActivitySessionRepository::new(&transaction);
+    let session = repository
+        .find_by_id(session_id)
+        .await
+        .unwrap()
+        .expect("The repository should rehydrate the session");
+    drop(repository);
+    transaction.into_inner().rollback().await.unwrap();
+
+    assert_eq!(session.id, session_id);
+    assert_eq!(session.teacher_id, teacher_id);
+    assert_eq!(session.state, SessionState::Started);
+    assert_eq!(session.started_at, started_at);
+    assert_eq!(session.total_duration_seconds, Some(20 * 60));
+    assert_eq!(session.version, 2);
+    assert_eq!(session.segments.len(), 1);
+
+    let segment = &session.segments[0];
+    assert_eq!(segment.id, segment_id);
+    assert_eq!(segment.activity_definition_id, activity_definition_id);
+    assert_eq!(segment.started_at, segment_started_at);
+    assert_eq!(segment.ended_at, Some(segment_ended_at));
+    assert_eq!(segment.notes.as_deref(), Some("Rehydrated notes"));
+
+    delete_session(&pool, session_id).await;
+    sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
+        .bind(activity_definition_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn second_batch_updates_session_segment_and_preserves_event_history() {
+    let pool = test_pool().await;
+    let service = PersistenceService::new(pool.clone());
+    let teacher_id = Uuid::new_v4();
+    let session_id = Uuid::new_v4();
+    let segment_id = Uuid::new_v4();
+    let activity_definition_id = Uuid::new_v4();
+    let device_id = format!("test-{}", Uuid::new_v4());
+    let started_at = Utc::now();
+    let activity_started_at = started_at + Duration::minutes(5);
+    let completed_at = started_at + Duration::minutes(35);
+
+    sqlx::query(
+        r#"
+        INSERT INTO activity_definitions
+            (id, code, name, active, created_at, updated_at)
+        VALUES
+            ($1, $2, $3, true, $4, $4)
+        "#,
+    )
+    .bind(activity_definition_id)
+    .bind(format!("test-{}", activity_definition_id))
+    .bind("Update test activity")
+    .bind(started_at)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first_response = service
+        .process_activity_events(ProcessActivityEventsRequest {
+            teacher_id,
+            events: vec![
+                event(
+                    Uuid::new_v4(),
+                    session_id,
+                    &device_id,
+                    1,
+                    started_at,
+                    ActivityEventPayload::SessionStarted,
+                ),
+                event(
+                    Uuid::new_v4(),
+                    session_id,
+                    &device_id,
+                    2,
+                    activity_started_at,
+                    ActivityEventPayload::ActivityStarted {
+                        segment_id,
+                        activity_definition_id,
+                    },
+                ),
+            ],
+        })
+        .await
+        .expect("The first batch should be committed");
+
+    let second_response = service
+        .process_activity_events(ProcessActivityEventsRequest {
+            teacher_id,
+            events: vec![event(
+                Uuid::new_v4(),
+                session_id,
+                &device_id,
+                3,
+                completed_at,
+                ActivityEventPayload::SessionCompleted,
+            )],
+        })
+        .await
+        .expect("The second batch should update the session");
+
+    let session = sqlx::query_as::<_, (String, Option<chrono::DateTime<Utc>>, Option<i64>, i32)>(
+        r#"
+        SELECT state, ended_at, total_duration_seconds, version
+        FROM activity_sessions
+        WHERE id = $1
+        "#,
+    )
+    .bind(session_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let segments = sqlx::query_as::<_, (Uuid, Option<chrono::DateTime<Utc>>)>(
+        "SELECT id, ended_at FROM activity_segments WHERE session_id = $1",
+    )
+    .bind(session_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let event_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM activity_events WHERE session_id = $1")
+            .bind(session_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    assert_eq!(first_response.accepted.len(), 2);
+    assert_eq!(second_response.accepted.len(), 1);
+    assert_eq!(session.0, "Completed");
+    assert_eq!(session.1, Some(completed_at));
+    assert_eq!(session.2, Some(30 * 60));
+    assert_eq!(session.3, 3);
+    assert_eq!(segments, vec![(segment_id, Some(completed_at))]);
+    assert_eq!(event_count, 3);
+
+    delete_session(&pool, session_id).await;
+    sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
+        .bind(activity_definition_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 }
