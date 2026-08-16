@@ -96,6 +96,16 @@ fn authenticated_get(uri: &str) -> Request<Body> {
         .unwrap()
 }
 
+fn authenticated_json_request(method: &str, uri: &str, value: Value) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {VALID_TOKEN}"))
+        .body(Body::from(value.to_string()))
+        .unwrap()
+}
+
 async fn response_json(response: axum::response::Response) -> Value {
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     serde_json::from_slice(&body).unwrap()
@@ -648,4 +658,197 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
         .execute(&pool)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn activity_definition_routes_enforce_permissions_and_catalog_rules() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Could not connect to the PostgreSQL test database");
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let code = format!("HTTP_{}", Uuid::new_v4().simple()).to_uppercase();
+
+    let teacher_create_response = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-definitions",
+            json!({ "code": code, "name": "Forbidden teacher creation" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(teacher_create_response.status(), StatusCode::FORBIDDEN);
+
+    let create_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-definitions",
+            json!({
+                "code": code,
+                "name": "HTTP catalog activity",
+                "description": "Created by the HTTP integration test"
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(create_response.status(), StatusCode::CREATED);
+    let created = response_json(create_response).await;
+    let definition_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["active"], true);
+
+    let duplicate_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-definitions",
+            json!({ "code": code, "name": "Duplicated activity" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(duplicate_response.status(), StatusCode::CONFLICT);
+
+    let teacher_list_response = teacher_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-definitions?active=false&search={code}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(teacher_list_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(teacher_list_response)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let update_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PUT",
+            &format!("/activity-definitions/{definition_id}"),
+            json!({
+                "code": code,
+                "name": "Updated HTTP catalog activity",
+                "description": null
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(update_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(update_response).await["name"],
+        "Updated HTTP catalog activity"
+    );
+
+    let status_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/activity-definitions/{definition_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(status_response.status(), StatusCode::OK);
+    assert_eq!(response_json(status_response).await["active"], false);
+
+    let teacher_detail_response = teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-definitions/{definition_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(teacher_detail_response.status(), StatusCode::NOT_FOUND);
+
+    let admin_list_response = admin_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-definitions?active=false&search={code}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(admin_list_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(admin_list_response)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let session_id = Uuid::new_v4();
+    let segment_id = Uuid::new_v4();
+    let teacher_id = Uuid::new_v4();
+    let started_at = Utc::now();
+    sqlx::query(
+        r#"
+        INSERT INTO activity_sessions
+            (id, teacher_id, state, started_at, version, created_at, updated_at)
+        VALUES ($1, $2, 'Started', $3, 1, $3, $3)
+        "#,
+    )
+    .bind(session_id)
+    .bind(teacher_id)
+    .bind(started_at)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"
+        INSERT INTO activity_segments
+            (id, session_id, activity_definition_id, started_at,
+             version, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, 1, $4, $4)
+        "#,
+    )
+    .bind(segment_id)
+    .bind(session_id)
+    .bind(definition_id)
+    .bind(started_at)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let conflict_response = admin_router
+        .clone()
+        .oneshot(
+            Request::delete(format!("/activity-definitions/{definition_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(conflict_response.status(), StatusCode::CONFLICT);
+
+    delete_session(&pool, session_id).await;
+    let delete_response = admin_router
+        .oneshot(
+            Request::delete(format!("/activity-definitions/{definition_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(delete_response.status(), StatusCode::NO_CONTENT);
 }

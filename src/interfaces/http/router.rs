@@ -7,7 +7,7 @@ use axum::{
         HeaderValue, Method, StatusCode,
         header::{AUTHORIZATION, CONTENT_TYPE},
     },
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use tower_http::cors::CorsLayer;
 
@@ -15,6 +15,10 @@ use crate::{
     application::auth::TokenValidator,
     infrastructure::persistence::postgres::persistence_service::PersistenceService,
     interfaces::http::{
+        activity_definitions_handler::{
+            create_activity_definition, delete_activity_definition, get_activity_definition,
+            list_activity_definitions, set_activity_definition_status, update_activity_definition,
+        },
         activity_events_handler::process_activity_events,
         activity_sessions_handler::{
             get_active_activity_session, get_activity_session_detail, list_activity_sessions,
@@ -66,12 +70,32 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
 
     let cors = CorsLayer::new()
         .allow_origin(allowed_origin)
-        .allow_methods([Method::GET, Method::POST])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
         .allow_headers([CONTENT_TYPE, AUTHORIZATION]);
 
     Router::new()
         .route("/health", get(health))
         .route("/activity-events/batch", post(process_activity_events))
+        .route(
+            "/activity-definitions",
+            get(list_activity_definitions).post(create_activity_definition),
+        )
+        .route(
+            "/activity-definitions/{id}",
+            get(get_activity_definition)
+                .put(update_activity_definition)
+                .delete(delete_activity_definition),
+        )
+        .route(
+            "/activity-definitions/{id}/status",
+            patch(set_activity_definition_status),
+        )
         .route("/activity-sessions", get(list_activity_sessions))
         .route(
             "/activity-sessions/active",

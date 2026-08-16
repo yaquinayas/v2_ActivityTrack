@@ -175,8 +175,8 @@ Decisiones pendientes:
 - ✅ Al descartar desde el frontend se envía la finalización mediante el flujo
   existente; no se agrega SessionCancelled en este sprint.
 
-Sprint 7 – Catálogo de actividades (EN PROGRESO)
-================================================
+Sprint 7 – Catálogo de actividades (COMPLETADO)
+===============================================
 
 Objetivo:
 
@@ -185,18 +185,13 @@ privilegios administrativos administren el catálogo.
 
 46. ✅ Crear modelo y contratos para activity_definitions.
 47. ✅ Implementar repositorio PostgreSQL.
-48. ✅ Implementar consulta de actividades activas para el móvil en la capa de
-    persistencia.
-49. ✅ Implementar consulta por identificador en la capa de persistencia.
-50. 🟡 Implementar administración de definiciones. La persistencia de crear,
-    actualizar y eliminar está lista; falta exponerla por HTTP.
-51. ✅ Implementar activación y desactivación sin eliminar registros históricos
-    en la capa de persistencia.
-52. ⬜ Crear DTOs, handlers y rutas.
-53. ⬜ Aplicar permisos de lectura y administración.
-54. 🟡 Tests unitarios, de persistencia y HTTP. El repositorio tiene cobertura
-    de integración para CRUD, filtros, duplicados y conflicto por referencias;
-    faltan los tests de DTOs y HTTP.
+48. ✅ Implementar consulta de actividades activas para el móvil.
+49. ✅ Implementar consulta por identificador.
+50. ✅ Implementar administración de definiciones.
+51. ✅ Implementar activación y desactivación sin eliminar registros históricos.
+52. ✅ Crear DTOs, handlers y rutas.
+53. ✅ Aplicar permisos de lectura y administración.
+54. ✅ Tests unitarios, de persistencia y HTTP.
 
 Rutas iniciales propuestas:
 

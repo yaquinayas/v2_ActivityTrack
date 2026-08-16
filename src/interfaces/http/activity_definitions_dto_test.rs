@@ -1,0 +1,73 @@
+use crate::interfaces::http::activity_definitions_dto::{
+    ActivityDefinitionListParams, CreateActivityDefinitionDto,
+};
+
+#[test]
+fn list_params_apply_defaults_and_force_active_for_teacher() {
+    let query = ActivityDefinitionListParams {
+        active: Some(false),
+        search: Some("  planning  ".to_string()),
+        limit: None,
+        offset: None,
+    }
+    .into_query(true)
+    .unwrap();
+
+    assert_eq!(query.active, Some(true));
+    assert_eq!(query.search.as_deref(), Some("planning"));
+    assert_eq!(query.limit, 20);
+    assert_eq!(query.offset, 0);
+}
+
+#[test]
+fn list_params_preserve_admin_filter_and_reject_invalid_pagination() {
+    let query = ActivityDefinitionListParams {
+        active: Some(false),
+        search: None,
+        limit: Some(100),
+        offset: Some(10),
+    }
+    .into_query(false)
+    .unwrap();
+
+    assert_eq!(query.active, Some(false));
+    assert_eq!(query.limit, 100);
+    assert_eq!(query.offset, 10);
+
+    let invalid = ActivityDefinitionListParams {
+        active: None,
+        search: None,
+        limit: Some(101),
+        offset: None,
+    };
+    assert!(invalid.into_query(false).is_err());
+}
+
+#[test]
+fn create_dto_validates_and_normalizes_catalog_fields() {
+    let command = CreateActivityDefinitionDto {
+        code: "  COURSE_PLANNING-1  ".to_string(),
+        name: "  Course planning  ".to_string(),
+        description: Some("   ".to_string()),
+    }
+    .into_command()
+    .unwrap();
+
+    assert_eq!(command.code, "COURSE_PLANNING-1");
+    assert_eq!(command.name, "Course planning");
+    assert_eq!(command.description, None);
+
+    let invalid_code = CreateActivityDefinitionDto {
+        code: "lowercase".to_string(),
+        name: "Valid name".to_string(),
+        description: None,
+    };
+    assert!(invalid_code.into_command().is_err());
+
+    let invalid_name = CreateActivityDefinitionDto {
+        code: "VALID_CODE".to_string(),
+        name: "   ".to_string(),
+        description: None,
+    };
+    assert!(invalid_name.into_command().is_err());
+}
