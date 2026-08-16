@@ -27,6 +27,7 @@ use crate::{
             create_activity_suggestion, get_activity_suggestion, list_activity_suggestions,
             remove_activity_suggestion, review_activity_suggestion, update_activity_suggestion,
         },
+        http_error::error_response,
         onboarding_handler::{get_my_onboarding, update_my_onboarding},
     },
 };
@@ -128,10 +129,15 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
             "/activity-suggestions/{id}/review",
             patch(review_activity_suggestion),
         )
+        .fallback(not_found)
         .with_state(state)
         .layer(cors)
 }
 
 async fn health() -> StatusCode {
     StatusCode::OK
+}
+
+async fn not_found() -> axum::response::Response {
+    error_response(StatusCode::NOT_FOUND, "Route not found.")
 }

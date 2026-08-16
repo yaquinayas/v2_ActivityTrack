@@ -1,10 +1,9 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
@@ -14,6 +13,8 @@ use crate::{
             ActivityDefinitionDto, ActivityDefinitionListParams, ActivityDefinitionStatusDto,
             CreateActivityDefinitionDto, UpdateActivityDefinitionDto,
         },
+        extractors::{ApiJson, ApiPath, ApiQuery},
+        http_error::error_response,
         router::AppState,
     },
     presentation::middleware::auth::AuthExtractor,
@@ -22,7 +23,7 @@ use crate::{
 pub async fn list_activity_definitions(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Query(params): Query<ActivityDefinitionListParams>,
+    ApiQuery(params): ApiQuery<ActivityDefinitionListParams>,
 ) -> Result<Json<Vec<ActivityDefinitionDto>>, ActivityDefinitionsHttpError> {
     let is_admin = authorize_reader(&state, &user)?;
     let query = params
@@ -41,7 +42,7 @@ pub async fn list_activity_definitions(
 pub async fn get_activity_definition(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<ActivityDefinitionDto>, ActivityDefinitionsHttpError> {
     let is_admin = authorize_reader(&state, &user)?;
     let definition = state
@@ -60,7 +61,7 @@ pub async fn get_activity_definition(
 pub async fn create_activity_definition(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Json(payload): Json<CreateActivityDefinitionDto>,
+    ApiJson(payload): ApiJson<CreateActivityDefinitionDto>,
 ) -> Result<(StatusCode, Json<ActivityDefinitionDto>), ActivityDefinitionsHttpError> {
     authorize_admin(&state, &user)?;
     let command = payload
@@ -74,8 +75,8 @@ pub async fn create_activity_definition(
 pub async fn update_activity_definition(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<UpdateActivityDefinitionDto>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(payload): ApiJson<UpdateActivityDefinitionDto>,
 ) -> Result<Json<ActivityDefinitionDto>, ActivityDefinitionsHttpError> {
     authorize_admin(&state, &user)?;
     let command = payload
@@ -92,8 +93,8 @@ pub async fn update_activity_definition(
 pub async fn set_activity_definition_status(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<ActivityDefinitionStatusDto>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(payload): ApiJson<ActivityDefinitionStatusDto>,
 ) -> Result<Json<ActivityDefinitionDto>, ActivityDefinitionsHttpError> {
     authorize_admin(&state, &user)?;
     let definition = state
@@ -107,7 +108,7 @@ pub async fn set_activity_definition_status(
 pub async fn delete_activity_definition(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ActivityDefinitionsHttpError> {
     authorize_admin(&state, &user)?;
     state.service.delete_activity_definition(id).await?;
@@ -161,11 +162,6 @@ impl From<RepositoryError> for ActivityDefinitionsHttpError {
     }
 }
 
-#[derive(Serialize)]
-struct ErrorResponse {
-    error: String,
-}
-
 impl IntoResponse for ActivityDefinitionsHttpError {
     fn into_response(self) -> Response {
         let (status, error) = match self {
@@ -182,6 +178,6 @@ impl IntoResponse for ActivityDefinitionsHttpError {
             ),
         };
 
-        (status, Json(ErrorResponse { error })).into_response()
+        error_response(status, error)
     }
 }

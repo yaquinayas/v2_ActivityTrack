@@ -6,6 +6,8 @@ pub mod activity_sessions_dto;
 pub mod activity_sessions_handler;
 pub mod activity_suggestions_dto;
 pub mod activity_suggestions_handler;
+pub mod extractors;
+pub mod http_error;
 pub mod onboarding_dto;
 pub mod onboarding_handler;
 pub mod router;

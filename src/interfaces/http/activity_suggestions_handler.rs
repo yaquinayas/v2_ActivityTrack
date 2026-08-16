@@ -1,10 +1,9 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
@@ -14,6 +13,8 @@ use crate::{
             ActivitySuggestionDto, ActivitySuggestionListParams, CreateActivitySuggestionDto,
             ReviewActivitySuggestionDto, UpdateActivitySuggestionDto,
         },
+        extractors::{ApiJson, ApiPath, ApiQuery},
+        http_error::error_response,
         router::AppState,
     },
     presentation::middleware::auth::AuthExtractor,
@@ -22,7 +23,7 @@ use crate::{
 pub async fn create_activity_suggestion(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Json(payload): Json<CreateActivitySuggestionDto>,
+    ApiJson(payload): ApiJson<CreateActivitySuggestionDto>,
 ) -> Result<(StatusCode, Json<ActivitySuggestionDto>), ActivitySuggestionsHttpError> {
     authorize_teacher(&state, &user)?;
     let command = payload
@@ -35,7 +36,7 @@ pub async fn create_activity_suggestion(
 pub async fn list_activity_suggestions(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Query(params): Query<ActivitySuggestionListParams>,
+    ApiQuery(params): ApiQuery<ActivitySuggestionListParams>,
 ) -> Result<Json<Vec<ActivitySuggestionDto>>, ActivitySuggestionsHttpError> {
     let is_admin = authorize_reader(&state, &user)?;
     let query = params
@@ -53,7 +54,7 @@ pub async fn list_activity_suggestions(
 pub async fn get_activity_suggestion(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<ActivitySuggestionDto>, ActivitySuggestionsHttpError> {
     let is_admin = authorize_reader(&state, &user)?;
     let suggestion = find_visible(&state, &user, id, is_admin).await?;
@@ -63,8 +64,8 @@ pub async fn get_activity_suggestion(
 pub async fn update_activity_suggestion(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<UpdateActivitySuggestionDto>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(payload): ApiJson<UpdateActivitySuggestionDto>,
 ) -> Result<Json<ActivitySuggestionDto>, ActivitySuggestionsHttpError> {
     authorize_teacher(&state, &user)?;
     find_visible(&state, &user, id, false).await?;
@@ -81,7 +82,7 @@ pub async fn update_activity_suggestion(
 pub async fn remove_activity_suggestion(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ActivitySuggestionsHttpError> {
     authorize_teacher(&state, &user)?;
     find_visible(&state, &user, id, false).await?;
@@ -95,8 +96,8 @@ pub async fn remove_activity_suggestion(
 pub async fn review_activity_suggestion(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<ReviewActivitySuggestionDto>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(payload): ApiJson<ReviewActivitySuggestionDto>,
 ) -> Result<Json<ActivitySuggestionDto>, ActivitySuggestionsHttpError> {
     authorize_admin(&state, &user)?;
     let command = payload
@@ -187,11 +188,6 @@ impl From<RepositoryError> for ActivitySuggestionsHttpError {
     }
 }
 
-#[derive(Serialize)]
-struct ErrorResponse {
-    error: String,
-}
-
 impl IntoResponse for ActivitySuggestionsHttpError {
     fn into_response(self) -> Response {
         let (status, error) = match self {
@@ -207,6 +203,6 @@ impl IntoResponse for ActivitySuggestionsHttpError {
                 "Internal server error.".to_string(),
             ),
         };
-        (status, Json(ErrorResponse { error })).into_response()
+        error_response(status, error)
     }
 }

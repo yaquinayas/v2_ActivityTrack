@@ -1,10 +1,9 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
@@ -13,6 +12,8 @@ use crate::{
         activity_sessions_dto::{
             ActivitySessionDetailDto, ActivitySessionHistoryParams, ActivitySessionSummaryDto,
         },
+        extractors::{ApiPath, ApiQuery},
+        http_error::error_response,
         router::AppState,
     },
     presentation::middleware::auth::AuthExtractor,
@@ -21,7 +22,7 @@ use crate::{
 pub async fn list_activity_sessions(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Query(params): Query<ActivitySessionHistoryParams>,
+    ApiQuery(params): ApiQuery<ActivitySessionHistoryParams>,
 ) -> Result<Json<Vec<ActivitySessionSummaryDto>>, ActivitySessionsHttpError> {
     let is_admin = authorize_reader(&state, &user)?;
     let teacher_id = (!is_admin).then_some(user.user_id);
@@ -54,7 +55,7 @@ pub async fn get_active_activity_session(
 pub async fn get_activity_session_detail(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Path(session_id): Path<Uuid>,
+    ApiPath(session_id): ApiPath<Uuid>,
 ) -> Result<Json<ActivitySessionDetailDto>, ActivitySessionsHttpError> {
     let is_admin = authorize_reader(&state, &user)?;
     let session = state
@@ -93,11 +94,6 @@ impl From<RepositoryError> for ActivitySessionsHttpError {
     }
 }
 
-#[derive(Serialize)]
-struct ErrorResponse {
-    error: String,
-}
-
 impl IntoResponse for ActivitySessionsHttpError {
     fn into_response(self) -> Response {
         let (status, error) = match self {
@@ -113,6 +109,6 @@ impl IntoResponse for ActivitySessionsHttpError {
             ),
         };
 
-        (status, Json(ErrorResponse { error })).into_response()
+        error_response(status, error)
     }
 }

@@ -1,24 +1,24 @@
+use crate::{
+    application::{activity::errors::ApplicationError, auth::AuthError},
+    interfaces::http::activity_events_dto::{
+        ProcessActivityEventsRequestDto, ProcessActivityEventsResponseDto,
+    },
+    interfaces::http::extractors::ApiJson,
+    interfaces::http::http_error::error_response,
+    interfaces::http::router::AppState,
+    presentation::middleware::auth::AuthExtractor,
+};
 use axum::{
     Json,
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
-
-use crate::{
-    application::{activity::errors::ApplicationError, auth::AuthError},
-    interfaces::http::activity_events_dto::{
-        ProcessActivityEventsRequestDto, ProcessActivityEventsResponseDto,
-    },
-    interfaces::http::router::AppState,
-    presentation::middleware::auth::AuthExtractor,
-};
 
 pub async fn process_activity_events(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Json(dto): Json<ProcessActivityEventsRequestDto>,
+    ApiJson(dto): ApiJson<ProcessActivityEventsRequestDto>,
 ) -> Result<(StatusCode, Json<ProcessActivityEventsResponseDto>), ActivityEventsHttpError> {
     if !user.has_permission(&state.teacher_permission_id)
         && !user.has_permission(&state.admin_permission_id)
@@ -37,11 +37,6 @@ pub async fn process_activity_events(
 pub enum ActivityEventsHttpError {
     Application(ApplicationError),
     Auth(AuthError),
-}
-
-#[derive(Serialize)]
-struct ErrorResponseDto {
-    error: String,
 }
 
 impl From<ApplicationError> for ActivityEventsHttpError {
@@ -71,6 +66,6 @@ impl IntoResponse for ActivityEventsHttpError {
             Self::Auth(error) => (StatusCode::FORBIDDEN, error.to_string()),
         };
 
-        (status, Json(ErrorResponseDto { error: message })).into_response()
+        error_response(status, message)
     }
 }

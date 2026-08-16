@@ -155,8 +155,40 @@ async fn unknown_route_returns_not_found() {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
-    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    assert!(serde_json::from_slice::<Value>(&body).is_err());
+    let body = response_json(response).await;
+    assert_eq!(body["error"], "Route not found.");
+}
+
+#[tokio::test]
+async fn framework_rejections_use_the_standard_json_error_shape() {
+    let invalid_json = test_router()
+        .oneshot(
+            Request::post("/activity-events/batch")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::from("{"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(invalid_json.status(), StatusCode::BAD_REQUEST);
+    assert!(response_json(invalid_json).await["error"].is_string());
+
+    let invalid_path = test_router()
+        .oneshot(authenticated_get("/activity-sessions/not-a-uuid"))
+        .await
+        .unwrap();
+    assert_eq!(invalid_path.status(), StatusCode::BAD_REQUEST);
+    assert!(response_json(invalid_path).await["error"].is_string());
+
+    let invalid_query = test_router()
+        .oneshot(authenticated_get(
+            "/activity-definitions?active=not-a-boolean",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(invalid_query.status(), StatusCode::BAD_REQUEST);
+    assert!(response_json(invalid_query).await["error"].is_string());
 }
 
 #[tokio::test]

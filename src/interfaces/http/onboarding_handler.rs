@@ -1,18 +1,18 @@
+use crate::{
+    domain::activity::repository_error::RepositoryError,
+    interfaces::http::{
+        extractors::ApiJson,
+        http_error::error_response,
+        onboarding_dto::{TeacherOnboardingDto, UpdateOnboardingDto},
+        router::AppState,
+    },
+    presentation::middleware::auth::AuthExtractor,
+};
 use axum::{
     Json,
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
-};
-use serde::Serialize;
-
-use crate::{
-    domain::activity::repository_error::RepositoryError,
-    interfaces::http::{
-        onboarding_dto::{TeacherOnboardingDto, UpdateOnboardingDto},
-        router::AppState,
-    },
-    presentation::middleware::auth::AuthExtractor,
 };
 
 pub async fn get_my_onboarding(
@@ -31,7 +31,7 @@ pub async fn get_my_onboarding(
 pub async fn update_my_onboarding(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-    Json(payload): Json<UpdateOnboardingDto>,
+    ApiJson(payload): ApiJson<UpdateOnboardingDto>,
 ) -> Result<Json<TeacherOnboardingDto>, OnboardingHttpError> {
     authorize_teacher(&state, &user)?;
     payload
@@ -69,11 +69,6 @@ impl From<RepositoryError> for OnboardingHttpError {
     }
 }
 
-#[derive(Serialize)]
-struct ErrorResponse {
-    error: String,
-}
-
 impl IntoResponse for OnboardingHttpError {
     fn into_response(self) -> Response {
         let (status, error) = match self {
@@ -85,6 +80,6 @@ impl IntoResponse for OnboardingHttpError {
             ),
         };
 
-        (status, Json(ErrorResponse { error })).into_response()
+        error_response(status, error)
     }
 }

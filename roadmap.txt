@@ -306,14 +306,14 @@ Decisiones pendientes:
   del servicio de autenticación y no existe una tabla local de usuarios.
 
 
-Sprint 10 – Integración y cierre del contrato móvil
-===================================================
+Sprint 10 – Integración y cierre del contrato móvil (EN PROGRESO)
+===============================================================
 
-71. ⬜ Confirmar paginación y filtros definitivos.
-72. ⬜ Unificar respuestas y errores HTTP.
-73. ⬜ Actualizar requirementsAppMovil.txt con autenticación y nuevos endpoints.
+71. ✅ Confirmar paginación y filtros definitivos.
+72. ✅ Unificar respuestas y errores HTTP.
+73. ✅ Actualizar requirementsAppMovil.txt con autenticación y nuevos endpoints.
 74. ⬜ Validar el flujo end-to-end desde la aplicación móvil.
 75. ⬜ Validar imagen Docker sin claves privadas.
 76. ⬜ Configurar secretos y variables del ambiente Cloud Run.
 77. ⬜ Validar despliegue, health check, acceso a PostgreSQL y CORS.
-78. ⬜ Ejecutar la suite completa con cargo test -- --test-threads=1.
+78. ✅ Ejecutar la suite completa con cargo test -- --test-threads=1.
