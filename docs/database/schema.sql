@@ -95,3 +95,26 @@ CREATE TABLE public.activity_definitions (
 	CONSTRAINT activity_definitions_code_key UNIQUE (code),
 	CONSTRAINT activity_definitions_pkey PRIMARY KEY (id)
 );
+
+
+CREATE TABLE activity_suggestions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    teacher_id UUID NOT NULL,
+    proposed_name VARCHAR(255) NOT NULL,
+    proposed_description TEXT,
+    status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+    review_comment TEXT,
+    reviewed_at TIMESTAMPTZ,
+    reviewed_by UUID,
+    created_activity_definition_id UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE teacher_onboarding (
+    teacher_id UUID PRIMARY KEY,
+    initial_survey_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

@@ -1,3 +1,5 @@
 /target
 *.zip
 .env
+/keys
+requirementsAppMovil.txt

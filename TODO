@@ -1,1 +1,41 @@
-devolver información guardada de sesion, events, segments
+Devolver información guardada de sesion, events, segments para ver la info de los usuarios en la app
+Implementar los endpoints
+GET /activity-sessions , para ver el historial
+GET /activity-sessions/{session_id}. para ver el detalle en el historial
+GET /activity-sessions/active para validar si hay activas
+
+
+Agregar consulta de guardado de info inicial. Se agrego la siguiente tabla llevar el control
+CREATE TABLE teacher_onboarding (
+    teacher_id UUID PRIMARY KEY,
+    initial_survey_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+Endpoint estado encuesta
+GET /users/me/onboarding
+
+Implementar endpoints para crud actividades que se almacena en activity_definitions
+
+Implementar endpoints para crud actividades sugestions
+POST /activity-suggestions
+GET  /activity-suggestions
+GET  /activity-suggestions/{id}
+
+Se creo la siguiente tabla
+
+CREATE TABLE activity_suggestions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    teacher_id UUID NOT NULL,
+    proposed_name VARCHAR(255) NOT NULL,
+    proposed_description TEXT,
+    status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+    review_comment TEXT,
+    reviewed_at TIMESTAMPTZ,
+    reviewed_by UUID,
+    created_activity_definition_id UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

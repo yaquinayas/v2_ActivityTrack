@@ -1,33 +1,279 @@
-El plan de implementación
+PLAN DE IMPLEMENTACIÓN — ACTIVITY TRACKING SERVICE
+==================================================
 
-Creo que ya podemos dejar de diseñar y empezar a construir. Mi propuesta de desarrollo es:
+Estado:
 
-Sprint 1 – Dominio
+- ✅ Terminado.
+- ⬜ Pendiente.
+- ⚠️ Decisión pendiente antes de implementar.
+- ✅ Decisión tomada: definición confirmada, pendiente de implementar.
 
-1. ✅ errors.rs
-2. ✅ event_type.rs
-3. ✅ activity_event.rs
-4. ✅ activity_segment.rs
-5. ✅ activity_session.rs
-6. ✅ Tests del agregado
 
-Sprint 2 – Aplicación
+Sprint 1 – Dominio ✅
+====================
 
-7. ✅ ProcessActivityEventsUseCase
-8. ✅ Validación del lote
-9. ✅ Ordenamiento
-10. ✅ Idempotencia
+1. ✅ errors.rs.
+2. ✅ event_type.rs.
+3. ✅ activity_event.rs.
+4. ✅ activity_segment.rs.
+5. ✅ activity_session.rs.
+6. ✅ Tests del agregado.
 
-Sprint 3 – Infraestructura
 
-11. ✅ Repositorios SQLx
-12. ✅ Transacciones
-13. ✅ Persistencia de activity_events
-14. ✅ Persistencia de activity_sessions
-15. ✅ Persistencia de activity_segments
+Sprint 2 – Aplicación ✅
+=======================
 
-Sprint 4 – Interfaces
+7. ✅ ProcessActivityEventsUseCase.
+8. ✅ Validación del lote.
+9. ✅ Ordenamiento y agrupación de eventos.
+10. ✅ Idempotencia mediante event_id.
 
-16. ✅ DTOs
-17. ✅ Endpoint POST /activity-events/batch
-18. ✅ Respuesta con eventos aceptados, ignorados y rechazados
+
+Sprint 3 – Infraestructura ✅
+============================
+
+11. ✅ Repositorios SQLx.
+12. ✅ Transacciones.
+13. ✅ Persistencia de activity_events.
+14. ✅ Persistencia de activity_sessions.
+15. ✅ Persistencia de activity_segments.
+
+
+Sprint 4 – Interfaces y despliegue base ✅
+=========================================
+
+16. ✅ DTOs de eventos.
+17. ✅ Endpoint POST /activity-events/batch.
+18. ✅ Respuesta con eventos aceptados, ignorados y rechazados.
+19. ✅ Endpoint GET /health.
+20. ✅ CORS configurable.
+21. ✅ Uso de PORT para Cloud Run.
+22. ✅ Dockerfile y .dockerignore.
+
+Sprint 5 – Autenticación y autorización JWT
+===========================================
+
+Objetivo:
+
+Validar en todos los endpoints protegidos el token emitido por AuthService,
+obtener el UUID del usuario desde el claim sub y aplicar sus permisos. GET
+/health permanecerá público.
+
+23. ⬜ Completar AuthUser en Domain y exportar el módulo domain::auth.
+24. ⬜ Mantener TokenValidator y AuthError como contratos de Application.
+25. ⬜ Incorporar y configurar jsonwebtoken para la validación RS256.
+26. ⬜ Exportar infrastructure::auth e integrar JwtRs256Validator.
+27. ⬜ Cargar la clave pública de forma configurable en cada ambiente.
+28. ⬜ Implementar un extractor o middleware Axum para Authorization: Bearer.
+29. ⬜ Validar firma, algoritmo RS256, exp, sub, aud e iss.
+30. ⬜ Extraer user_id, email y permisos sin confiar en datos equivalentes
+       enviados dentro del body, path o query.
+31. ⬜ Traducir token ausente, inválido o expirado a HTTP 401.
+32. ⬜ Traducir falta de privilegios a HTTP 403.
+33. ⬜ Definir y aplicar permisos por endpoint.
+34. ⬜ Proteger POST /activity-events/batch y obtener el teacher_id autenticado.
+35. ⬜ Permitir la cabecera Authorization en CORS.
+36. ⬜ Tests unitarios de tokens válidos, expirados, alterados y con claims
+       incorrectos.
+37. ⬜ Tests HTTP para endpoints públicos, autenticados y sin privilegios.
+
+Seguridad y decisiones pendientes:
+
+- ✅ AuthService usa issuer "authService" y audience "authClients".
+- ✅ El claim sub contiene exactamente el UUID almacenado como teacher_id.
+- ✅ teacher_id se elimina del DTO de POST /activity-events/batch. El backend lo
+  obtiene exclusivamente desde sub.
+- ✅ Se manejarán dos permisos: activitytracking.teacher y
+  activitytracking.admin, identificados actualmente por sus UUID en AuthService.
+- ✅ Los UUID de los permisos exigidos por cada tipo de acceso serán ajustables
+  mediante configuración, evitando fijarlos en el código.
+- ⚠️ Confirmar el formato definitivo del claim perms: UUID de permiso o nombre.
+  Recomendación actual: mantener UUID para identidad estable y usar los nombres
+  solo como descripción legible. AuthUser puede conservar Vec<String> y comparar
+  contra los UUID configurados. R/ De acuerdo
+- ✅ Inicialmente public.pem se carga desde keys/public.pem mediante
+  std::fs::read("keys/public.pem").
+- ⚠️ La ruta configurable y la rotación de public.pem en Cloud Run se dejan
+  para Sprint 10.
+- ✅ La validación RS256 usa únicamente public.pem. private.pem pertenece a
+  AuthService y no se usa, versiona ni incluye en la imagen Docker.
+- ✅ /keys está incluido en .gitignore.
+
+Criterio de salida:
+
+- Todos los endpoints funcionales rechazan peticiones sin token válido, excepto
+  GET /health.
+- El UUID del docente proviene de sub y los privilegios provienen del token.
+- cargo fmt, cargo check y cargo test finalizan correctamente.
+
+
+Sprint 6 – Consulta de sesiones
+===============================
+
+Objetivo:
+
+Permitir que el docente autenticado consulte exclusivamente sus sesiones,
+segmentos y eventos históricos.
+
+38. ⬜ Definir contratos de consulta en Application.
+39. ⬜ Implementar repositorio de lectura por teacher_id.
+40. ⬜ Implementar historial paginado.
+41. ⬜ Implementar consulta de sesión o sesiones activas.
+42. ⬜ Implementar detalle con sesión, segmentos y eventos.
+43. ⬜ Crear DTOs, handlers y rutas:
+       GET /activity-sessions
+       GET /activity-sessions/active
+       GET /activity-sessions/{session_id}
+44. ⬜ Controlar que la sesión solicitada pertenezca al docente autenticado.
+45. ⬜ Tests unitarios, de integración PostgreSQL y HTTP.
+
+Decisiones pendientes:
+
+- ✅ Paginación mediante limit y offset: limit=20 por defecto, máximo 100 y
+  offset=0 por defecto.
+- ✅ Filtros del historial: estado, fecha inicial y fecha final.
+- ✅ Orden predeterminado: started_at DESC.
+- ✅ Resumen del historial: id, state, started_at, ended_at,
+  total_duration_seconds y segment_count.
+- ✅ El detalle devuelve sesión, segmentos y eventos, incluyendo el nombre de
+  las actividades para visualización y gráficos en el frontend.
+- ✅ /active devuelve una sesión o null; un docente solo puede tener una sesión
+  activa.
+- ✅ Una sesión perteneciente a otro docente responde HTTP 403.
+- ✅ Cuando el frontend descarta una sesión, envía los eventos pendientes y una
+  señal de finalización. Si detecta un lapso anormalmente largo, lo registra en
+  la nota del evento correspondiente.
+- ⚠️ Concretar cuál evento representa la señal de finalización al descartar:
+  actualmente existe SessionCompleted, pero no SessionCancelled en el payload. R/ Será transparente porque desde el front se enviará la finalización
+
+Sprint 7 – Catálogo de actividades
+==================================
+
+Objetivo:
+
+Permitir que el móvil consulte activity_definitions activas y que usuarios con
+privilegios administrativos administren el catálogo.
+
+46. ⬜ Crear modelo y contratos para activity_definitions.
+47. ⬜ Implementar repositorio PostgreSQL.
+48. ⬜ Implementar consulta de actividades activas para el móvil.
+49. ⬜ Implementar consulta por identificador.
+50. ⬜ Implementar administración de definiciones.
+51. ⬜ Implementar activación y desactivación sin eliminar registros históricos.
+52. ⬜ Crear DTOs, handlers y rutas.
+53. ⬜ Aplicar permisos de lectura y administración.
+54. ⬜ Tests unitarios, de persistencia y HTTP.
+
+Rutas iniciales propuestas:
+
+    GET   /activity-definitions
+    GET   /activity-definitions/{id}
+    POST  /activity-definitions
+    PUT   /activity-definitions/{id}
+    PATCH /activity-definitions/{id}/status
+    DELETE /activity-definitions/{id}
+
+Decisiones pendientes:
+
+- ✅ El permiso teacher permite consultar y operar sobre recursos propios. El
+  permiso admin permite consultar y administrar todos los recursos.
+- ✅ Filtros del catálogo: active y search; paginación mediante limit y offset;
+  orden predeterminado name ASC.
+- ✅ code admite letras mayúsculas, números, guion y guion bajo, con máximo de
+  100 caracteres y unicidad.
+- ✅ name es texto no vacío con máximo de 255 caracteres; description es
+  opcional.
+- ✅ DELETE /activity-definitions/{id} elimina físicamente solo definiciones sin
+  referencias en activity_segments. Si existen referencias responde HTTP 409.
+
+
+Sprint 8 – Onboarding del docente
+=================================
+
+Objetivo:
+
+Consultar y actualizar el estado de la encuesta inicial del docente autenticado
+usando la tabla teacher_onboarding documentada en schema.sql.
+
+55. ⬜ Crear modelo, estados y contratos de onboarding.
+56. ⬜ Implementar repositorio PostgreSQL.
+57. ⬜ Implementar GET /users/me/onboarding.
+58. ⬜ Implementar la operación para registrar o actualizar la finalización.
+59. ⬜ Asignar teacher_id desde el token.
+60. ⬜ Aplicar permisos.
+61. ⬜ Tests unitarios, de persistencia y HTTP.
+
+Decisiones pendientes:
+
+- ✅ Los únicos estados son Pending y Completed.
+- ✅ La actualización usa PATCH con payload { "status": "Completed" }.
+  teacher_id no viaja en el payload; se obtiene desde sub.
+- ✅ GET /users/me/onboarding siempre devuelve el estado. Si el registro no
+  existe, el backend lo crea como Pending y devuelve la información creada.
+- ✅ El frontend envía PATCH al finalizar el formulario; el backend cambia el
+  estado a Completed y establece completed_at.
+- ✅ Completed no puede volver a Pending en la primera versión.
+- ✅ El DDL debe incluir CHECK (initial_survey_status IN
+  ('Pending', 'Completed')).
+- ⚠️ Confirmar si se acepta que GET cree el registro, dado que implica una
+  escritura, o si se prefiere una operación explícita de inicialización. R/Se confirma con el get se hace escritura si no existe
+- ⚠️ Agregar y validar la regla de consistencia: Pending requiere completed_at
+  null y Completed requiere completed_at no null. R/ Pending no lo requiere. Completed si. 
+
+
+Sprint 9 – Sugerencias de actividades
+=====================================
+
+Objetivo:
+
+Permitir que el docente proponga actividades y consulte el estado de sus
+sugerencias, con un flujo administrativo de revisión.
+
+62. ⬜ Crear modelo, estados y contratos de activity_suggestions.
+63. ⬜ Implementar repositorio PostgreSQL.
+64. ⬜ Implementar POST /activity-suggestions.
+65. ⬜ Implementar GET /activity-suggestions del docente autenticado.
+66. ⬜ Implementar GET /activity-suggestions/{id} con control de pertenencia.
+67. ⬜ Implementar revisión administrativa.
+68. ⬜ Vincular created_activity_definition_id cuando una sugerencia sea
+       aprobada.
+69. ⬜ Aplicar permisos de docente y administrador.
+70. ⬜ Tests unitarios, transaccionales y HTTP.
+
+Ruta administrativa propuesta:
+
+    PATCH /activity-suggestions/{id}/review
+
+Decisiones pendientes:
+
+- ✅ Estados: Pending, Approved, Rejected y Cancelled. Cancelled corresponde al
+  docente; Rejected corresponde al administrador.
+- ✅ Una sugerencia Pending puede editarse o cancelarse por su docente.
+- ✅ Solo admin puede aprobar o rechazar. Aprobar requiere status,
+  review_comment y los campos code, name y description de activity_definition.
+  Rechazar requiere status y review_comment.
+- ✅ La aprobación y la creación de activity_definitions ocurren dentro de la
+  misma transacción para impedir estados parciales.
+- ✅ GET /activity-suggestions usa el mismo endpoint: teacher recibe solo las
+  propias y admin puede consultar todas.
+- ⚠️ Concretar filtros y paginación. Propuesta: status, teacher_id solo para
+  admin, created_from, created_to, limit y offset; orden created_at DESC. R/ Aprobado
+- ⚠️ Definir las rutas y payloads para editar y cancelar una sugerencia Pending.
+Para editar PATCH /activity-suggestions/{id} en el cuerpo va el ajustables
+Para eliminar DELETE /activity-suggestions/{id}. El delete solo estará disponible para el usuario final si no ha recibido review del admin
+- ⚠️ Confirmar CHECK para los cuatro estados e índices por teacher_id y status.
+- ⚠️ Confirmar FK de created_activity_definition_id. reviewed_by solo puede
+  tener FK si los usuarios existen en esta misma base de datos.
+
+
+Sprint 10 – Integración y cierre del contrato móvil
+===================================================
+
+71. ⬜ Confirmar paginación y filtros definitivos.
+72. ⬜ Unificar respuestas y errores HTTP.
+73. ⬜ Actualizar requirementsAppMovil.txt con autenticación y nuevos endpoints.
+74. ⬜ Validar el flujo end-to-end desde la aplicación móvil.
+75. ⬜ Validar imagen Docker sin claves privadas.
+76. ⬜ Configurar secretos y variables del ambiente Cloud Run.
+77. ⬜ Validar despliegue, health check, acceso a PostgreSQL y CORS.
+78. ⬜ Ejecutar la suite completa con cargo test -- --test-threads=1.
