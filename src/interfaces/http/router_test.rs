@@ -89,6 +89,13 @@ fn json_request(value: Value) -> Request<Body> {
         .unwrap()
 }
 
+fn authenticated_get(uri: &str) -> Request<Body> {
+    Request::get(uri)
+        .header("authorization", format!("Bearer {VALID_TOKEN}"))
+        .body(Body::empty())
+        .unwrap()
+}
+
 async fn response_json(response: axum::response::Response) -> Value {
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     serde_json::from_slice(&body).unwrap()
@@ -432,4 +439,213 @@ async fn batch_route_returns_bad_request_and_rolls_back_invalid_batch() {
 
     assert!(!session_exists);
     assert_eq!(event_count, 0);
+}
+
+#[tokio::test]
+async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() {
+    let teacher_id = Uuid::new_v4();
+    let other_teacher_id = Uuid::new_v4();
+    let (pool, teacher_router) = postgres_test_context(teacher_id).await;
+    let active_session_id = Uuid::new_v4();
+    let completed_session_id = Uuid::new_v4();
+    let other_session_id = Uuid::new_v4();
+    let definition_id = Uuid::new_v4();
+    let segment_id = Uuid::new_v4();
+    let event_id = Uuid::new_v4();
+    let device_id = format!("http-query-device-{}", Uuid::new_v4());
+    let started_at = Utc::now() - Duration::hours(2);
+    let active_started_at = Utc::now() - Duration::minutes(10);
+
+    sqlx::query(
+        r#"
+        INSERT INTO activity_definitions
+            (id, code, name, active, created_at, updated_at)
+        VALUES ($1, $2, 'HTTP query activity', true, $3, $3)
+        "#,
+    )
+    .bind(definition_id)
+    .bind(format!("http-query-{definition_id}"))
+    .bind(started_at)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for (id, owner, state, start, end, duration) in [
+        (
+            completed_session_id,
+            teacher_id,
+            "Completed",
+            started_at,
+            Some(started_at + Duration::hours(1)),
+            Some(3600_i64),
+        ),
+        (
+            active_session_id,
+            teacher_id,
+            "Started",
+            active_started_at,
+            None,
+            None,
+        ),
+        (
+            other_session_id,
+            other_teacher_id,
+            "Completed",
+            started_at + Duration::minutes(5),
+            Some(started_at + Duration::minutes(35)),
+            Some(1800_i64),
+        ),
+    ] {
+        sqlx::query(
+            r#"
+            INSERT INTO activity_sessions
+                (id, teacher_id, state, started_at, ended_at,
+                 total_duration_seconds, version, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, 1, $4, $4)
+            "#,
+        )
+        .bind(id)
+        .bind(owner)
+        .bind(state)
+        .bind(start)
+        .bind(end)
+        .bind(duration)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    sqlx::query(
+        r#"
+        INSERT INTO activity_segments
+            (id, session_id, activity_definition_id, started_at, ended_at,
+             notes, version, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, 'HTTP detail notes', 1, $4, $5)
+        "#,
+    )
+    .bind(segment_id)
+    .bind(completed_session_id)
+    .bind(definition_id)
+    .bind(started_at)
+    .bind(started_at + Duration::hours(1))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        INSERT INTO activity_events
+            (id, session_id, device_id, sequence_number, event_type,
+             occurred_at, payload_json, metadata_json, created_at)
+        VALUES ($1, $2, $3, 1, 'SessionStarted',
+                $4, '{}'::jsonb, '{}'::jsonb, $4)
+        "#,
+    )
+    .bind(event_id)
+    .bind(completed_session_id)
+    .bind(device_id)
+    .bind(started_at)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let history_response = teacher_router
+        .clone()
+        .oneshot(authenticated_get("/activity-sessions?limit=20&offset=0"))
+        .await
+        .unwrap();
+    assert_eq!(history_response.status(), StatusCode::OK);
+    let history = response_json(history_response).await;
+    assert_eq!(history.as_array().unwrap().len(), 2);
+    assert!(
+        history
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|session| session["id"] != json!(other_session_id))
+    );
+
+    let invalid_query_response = teacher_router
+        .clone()
+        .oneshot(authenticated_get("/activity-sessions?limit=101"))
+        .await
+        .unwrap();
+    assert_eq!(invalid_query_response.status(), StatusCode::BAD_REQUEST);
+
+    let active_response = teacher_router
+        .clone()
+        .oneshot(authenticated_get("/activity-sessions/active"))
+        .await
+        .unwrap();
+    assert_eq!(active_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(active_response).await["id"],
+        active_session_id.to_string()
+    );
+
+    let detail_response = teacher_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-sessions/{completed_session_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(detail_response.status(), StatusCode::OK);
+    let detail = response_json(detail_response).await;
+    assert_eq!(
+        detail["segments"][0]["activity_name"],
+        "HTTP query activity"
+    );
+    assert_eq!(detail["events"][0]["id"], event_id.to_string());
+
+    let forbidden_response = teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-sessions/{other_session_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(forbidden_response.status(), StatusCode::FORBIDDEN);
+
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let admin_history_response = admin_router
+        .clone()
+        .oneshot(authenticated_get("/activity-sessions"))
+        .await
+        .unwrap();
+    assert_eq!(admin_history_response.status(), StatusCode::OK);
+    let admin_history = response_json(admin_history_response).await;
+    assert!(
+        admin_history
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|session| session["id"] == json!(other_session_id))
+    );
+
+    let admin_detail_response = admin_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-sessions/{other_session_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(admin_detail_response.status(), StatusCode::OK);
+
+    sqlx::query("DELETE FROM activity_sessions WHERE id = ANY($1)")
+        .bind(vec![
+            active_session_id,
+            completed_session_id,
+            other_session_id,
+        ])
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
+        .bind(definition_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 }

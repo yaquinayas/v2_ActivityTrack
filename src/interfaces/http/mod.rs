@@ -1,9 +1,14 @@
 pub mod activity_events_dto;
 pub mod activity_events_handler;
+pub mod activity_sessions_dto;
+pub mod activity_sessions_handler;
 pub mod router;
 
 #[cfg(test)]
 mod activity_events_dto_test;
+
+#[cfg(test)]
+mod activity_sessions_dto_test;
 
 #[cfg(test)]
 mod router_test;

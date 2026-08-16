@@ -67,6 +67,10 @@ impl SqlxActivitySessionQueryRepository {
 }
 
 fn parse_state(state: &str) -> Result<SessionState, RepositoryError> {
+    if state == "Active" {
+        return Ok(SessionState::Started);
+    }
+
     SessionState::try_from(state).map_err(|error| RepositoryError::MappingError(error.to_string()))
 }
 
@@ -139,7 +143,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
             FROM activity_sessions AS session
             LEFT JOIN activity_segments AS segment ON segment.session_id = session.id
             WHERE session.teacher_id = $1
-              AND session.state IN ('Started', 'Paused')
+              AND session.state IN ('Started', 'Active', 'Paused')
             GROUP BY session.id
             ORDER BY session.updated_at DESC
             LIMIT 1

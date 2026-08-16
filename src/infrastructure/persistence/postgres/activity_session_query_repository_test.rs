@@ -34,6 +34,7 @@ async fn queries_history_active_session_and_detail_by_teacher() {
     let other_session_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let event_id = Uuid::new_v4();
+    let device_id = format!("query-device-{}", Uuid::new_v4());
     let activity_definition_id = Uuid::new_v4();
     let started_at = Utc::now() - Duration::hours(2);
     let active_started_at = Utc::now() - Duration::minutes(20);
@@ -119,12 +120,13 @@ async fn queries_history_active_session_and_detail_by_teacher() {
         INSERT INTO activity_events
             (id, session_id, device_id, sequence_number, event_type,
              occurred_at, payload_json, metadata_json, created_at)
-        VALUES ($1, $2, 'query-device', 1, 'SessionStarted',
-                $3, $4, '{}'::jsonb, $3)
+        VALUES ($1, $2, $3, 1, 'SessionStarted',
+                $4, $5, '{}'::jsonb, $4)
         "#,
     )
     .bind(event_id)
     .bind(completed_session_id)
+    .bind(device_id)
     .bind(started_at)
     .bind(json!({}))
     .execute(&pool)
@@ -149,6 +151,23 @@ async fn queries_history_active_session_and_detail_by_teacher() {
         history
             .iter()
             .all(|session| session.teacher_id == teacher_id)
+    );
+
+    let all_history = repository
+        .list(&ActivitySessionHistoryQuery {
+            teacher_id: None,
+            state: None,
+            started_from: None,
+            started_to: None,
+            limit: 100,
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert!(
+        all_history
+            .iter()
+            .any(|session| session.id == other_session_id)
     );
 
     let completed = repository

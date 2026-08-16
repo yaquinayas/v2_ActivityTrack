@@ -14,7 +14,12 @@ use tower_http::cors::CorsLayer;
 use crate::{
     application::auth::TokenValidator,
     infrastructure::persistence::postgres::persistence_service::PersistenceService,
-    interfaces::http::activity_events_handler::process_activity_events,
+    interfaces::http::{
+        activity_events_handler::process_activity_events,
+        activity_sessions_handler::{
+            get_active_activity_session, get_activity_session_detail, list_activity_sessions,
+        },
+    },
 };
 
 #[derive(Clone)]
@@ -67,6 +72,15 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
     Router::new()
         .route("/health", get(health))
         .route("/activity-events/batch", post(process_activity_events))
+        .route("/activity-sessions", get(list_activity_sessions))
+        .route(
+            "/activity-sessions/active",
+            get(get_active_activity_session),
+        )
+        .route(
+            "/activity-sessions/{session_id}",
+            get(get_activity_session_detail),
+        )
         .with_state(state)
         .layer(cors)
 }

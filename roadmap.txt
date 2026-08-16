@@ -121,8 +121,8 @@ Validación actual:
 - ✅ Sprint 5 cerrado.
 
 
-Sprint 6 – Consulta de sesiones — EN PROGRESO
-=============================================
+Sprint 6 – Consulta de sesiones ✅
+=================================
 
 Objetivo:
 
@@ -135,21 +135,24 @@ segmentos y eventos históricos. Si tiene el perms de admin si puede leer todo
 41. ✅ Implementar consulta de sesión activa para estados Started y Paused.
 42. ✅ Implementar detalle con sesión, segmentos, nombres de actividades y
        eventos históricos.
-43. ⬜ Crear DTOs, handlers y rutas:
+43. ✅ Crear DTOs, handlers y rutas protegidas:
        GET /activity-sessions
        GET /activity-sessions/active
        GET /activity-sessions/{session_id}
-44. ⬜ Controlar que la sesión solicitada pertenezca al docente autenticado.
-45. ⬜ Tests unitarios, de integración PostgreSQL y HTTP.
+44. ✅ Controlar que la sesión solicitada pertenezca al docente autenticado;
+       teacher accede a recursos propios y admin puede acceder a todos.
+45. ✅ Tests unitarios, de integración PostgreSQL y HTTP.
     ✅ Prueba de integración PostgreSQL para pertenencia, filtros, paginación,
        sesión activa y detalle.
-    ⬜ Pruebas de DTOs y endpoints HTTP.
+    ✅ Pruebas de DTOs y endpoints HTTP para teacher/admin, filtros, detalle,
+       sesión activa, HTTP 400 y HTTP 403.
 
 Validación actual:
 
 - ✅ cargo fmt.
 - ✅ cargo check --tests.
-- ✅ cargo test -- --test-threads=1: 50 tests aprobados, 0 fallidos.
+- ✅ cargo test -- --test-threads=1: 54 tests aprobados, 0 fallidos.
+- ✅ Sprint 6 cerrado.
 
 Decisiones pendientes:
 
@@ -164,11 +167,13 @@ Decisiones pendientes:
 - ✅ /active devuelve una sesión o null; un docente solo puede tener una sesión
   activa.
 - ✅ Una sesión perteneciente a otro docente responde HTTP 403.
+- ✅ Los registros históricos con estado Active se leen como Started sin
+  modificar la base de datos y se consideran sesiones activas.
 - ✅ Cuando el frontend descarta una sesión, envía los eventos pendientes y una
   señal de finalización. Si detecta un lapso anormalmente largo, lo registra en
   la nota del evento correspondiente.
-- ⚠️ Concretar cuál evento representa la señal de finalización al descartar:
-  actualmente existe SessionCompleted, pero no SessionCancelled en el payload. R/ Será transparente porque desde el front se enviará la finalización
+- ✅ Al descartar desde el frontend se envía la finalización mediante el flujo
+  existente; no se agrega SessionCancelled en este sprint.
 
 Sprint 7 – Catálogo de actividades
 ==================================
