@@ -17,6 +17,7 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=builder /app/target/release/v2ActivityTrackingService /usr/local/bin/activity-tracking-service
+COPY keys/public.pem ./keys/public.pem
 
 ENV SERVER_ADDRESS=0.0.0.0:3000
 

@@ -11,19 +11,58 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::{
+    application::auth::{AuthError, TokenValidator},
+    domain::auth::AuthUser,
     infrastructure::persistence::postgres::persistence_service::PersistenceService,
-    interfaces::http::router::{create_router, create_router_with_allowed_origin},
+    interfaces::http::router::{AppState, create_router, create_router_with_allowed_origin},
 };
+
+const VALID_TOKEN: &str = "valid-token";
+const TEACHER_PERMISSION_ID: &str = "61817bfd-4f48-4084-ba52-c6edb040d9f7";
+const ADMIN_PERMISSION_ID: &str = "3306fb9e-0ec3-4acd-9ca1-b21a8ed388ff";
+
+struct TestTokenValidator {
+    user: AuthUser,
+}
+
+impl TokenValidator for TestTokenValidator {
+    fn validate(&self, token: &str) -> Result<AuthUser, AuthError> {
+        if token == VALID_TOKEN {
+            Ok(self.user.clone())
+        } else {
+            Err(AuthError::InvalidToken)
+        }
+    }
+}
+
+fn app_state(pool: PgPool, teacher_id: Uuid, permissions: Vec<String>) -> AppState {
+    AppState::new(
+        Arc::new(PersistenceService::new(pool)),
+        Arc::new(TestTokenValidator {
+            user: AuthUser {
+                user_id: teacher_id,
+                email: "teacher@example.com".to_string(),
+                perms: permissions,
+            },
+        }),
+        TEACHER_PERMISSION_ID.to_string(),
+        ADMIN_PERMISSION_ID.to_string(),
+    )
+}
 
 fn test_router() -> axum::Router {
     let pool = PgPoolOptions::new()
         .connect_lazy("postgres://localhost/activity_tracking_router_test")
         .unwrap();
 
-    create_router(Arc::new(PersistenceService::new(pool)))
+    create_router(app_state(
+        pool,
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ))
 }
 
-async fn postgres_test_context() -> (PgPool, axum::Router) {
+async fn postgres_test_context(teacher_id: Uuid) -> (PgPool, axum::Router) {
     dotenvy::dotenv().ok();
 
     let database_url =
@@ -33,7 +72,11 @@ async fn postgres_test_context() -> (PgPool, axum::Router) {
         .connect(&database_url)
         .await
         .expect("Could not connect to the PostgreSQL test database");
-    let router = create_router(Arc::new(PersistenceService::new(pool.clone())));
+    let router = create_router(app_state(
+        pool.clone(),
+        teacher_id,
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
 
     (pool, router)
 }
@@ -41,6 +84,7 @@ async fn postgres_test_context() -> (PgPool, axum::Router) {
 fn json_request(value: Value) -> Request<Body> {
     Request::post("/activity-events/batch")
         .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {VALID_TOKEN}"))
         .body(Body::from(value.to_string()))
         .unwrap()
 }
@@ -64,9 +108,9 @@ async fn batch_route_rejects_unknown_event_type() {
         .oneshot(
             Request::post("/activity-events/batch")
                 .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
                 .body(Body::from(
                     r#"{
-                        "teacher_id":"6ba7b810-9dad-11d1-80b4-00c04fd430c8",
                         "events":[{
                             "event_id":"6ba7b811-9dad-11d1-80b4-00c04fd430c8",
                             "session_id":"6ba7b812-9dad-11d1-80b4-00c04fd430c8",
@@ -109,12 +153,46 @@ async fn health_route_returns_ok_without_database_access() {
 }
 
 #[tokio::test]
+async fn batch_route_requires_bearer_token() {
+    let response = test_router()
+        .oneshot(
+            Request::post("/activity-events/batch")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"events":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn batch_route_requires_teacher_or_admin_permission() {
+    let pool = PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/activity_tracking_router_test")
+        .unwrap();
+    let router = create_router(app_state(pool, Uuid::new_v4(), Vec::new()));
+
+    let response = router
+        .oneshot(json_request(json!({ "events": [] })))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn batch_route_accepts_cors_preflight_for_configured_origin() {
     let pool = PgPoolOptions::new()
         .connect_lazy("postgres://localhost/activity_tracking_router_test")
         .unwrap();
     let router = create_router_with_allowed_origin(
-        Arc::new(PersistenceService::new(pool)),
+        app_state(
+            pool,
+            Uuid::new_v4(),
+            vec![TEACHER_PERMISSION_ID.to_string()],
+        ),
         "http://localhost:5173",
     );
 
@@ -125,7 +203,10 @@ async fn batch_route_accepts_cors_preflight_for_configured_origin() {
                 .uri("/activity-events/batch")
                 .header("origin", "http://localhost:5173")
                 .header("access-control-request-method", "POST")
-                .header("access-control-request-headers", "content-type")
+                .header(
+                    "access-control-request-headers",
+                    "content-type,authorization",
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -149,12 +230,18 @@ async fn batch_route_accepts_cors_preflight_for_configured_origin() {
             .unwrap()
             .contains("content-type")
     );
+    assert!(
+        response.headers()["access-control-allow-headers"]
+            .to_str()
+            .unwrap()
+            .contains("authorization")
+    );
 }
 
 #[tokio::test]
 async fn batch_route_persists_a_valid_batch() {
-    let (pool, router) = postgres_test_context().await;
     let teacher_id = Uuid::new_v4();
+    let (pool, router) = postgres_test_context(teacher_id).await;
     let session_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let activity_definition_id = Uuid::new_v4();
@@ -180,7 +267,6 @@ async fn batch_route_persists_a_valid_batch() {
     .unwrap();
 
     let request = json!({
-        "teacher_id": teacher_id,
         "events": [
             {
                 "event_id": Uuid::new_v4(),
@@ -219,12 +305,13 @@ async fn batch_route_persists_a_valid_batch() {
     assert_eq!(body["ignored"].as_array().unwrap().len(), 0);
     assert_eq!(body["rejected"].as_array().unwrap().len(), 0);
 
-    let session: (String, Option<i64>) =
-        sqlx::query_as("SELECT state, total_duration_seconds FROM activity_sessions WHERE id = $1")
-            .bind(session_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let session: (Uuid, String, Option<i64>) = sqlx::query_as(
+        "SELECT teacher_id, state, total_duration_seconds FROM activity_sessions WHERE id = $1",
+    )
+    .bind(session_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let segment_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM activity_segments WHERE session_id = $1")
             .bind(session_id)
@@ -238,8 +325,9 @@ async fn batch_route_persists_a_valid_batch() {
             .await
             .unwrap();
 
-    assert_eq!(session.0, "Completed");
-    assert_eq!(session.1, Some(30 * 60));
+    assert_eq!(session.0, teacher_id);
+    assert_eq!(session.1, "Completed");
+    assert_eq!(session.2, Some(30 * 60));
     assert_eq!(segment_count, 1);
     assert_eq!(event_count, 3);
 
@@ -253,14 +341,13 @@ async fn batch_route_persists_a_valid_batch() {
 
 #[tokio::test]
 async fn batch_route_returns_ignored_when_event_id_is_repeated() {
-    let (pool, router) = postgres_test_context().await;
     let teacher_id = Uuid::new_v4();
+    let (pool, router) = postgres_test_context(teacher_id).await;
     let session_id = Uuid::new_v4();
     let event_id = Uuid::new_v4();
     let device_id = format!("test-http-{}", Uuid::new_v4());
     let started_at = Utc::now();
     let request = json!({
-        "teacher_id": teacher_id,
         "events": [{
             "event_id": event_id,
             "session_id": session_id,
@@ -297,13 +384,12 @@ async fn batch_route_returns_ignored_when_event_id_is_repeated() {
 
 #[tokio::test]
 async fn batch_route_returns_bad_request_and_rolls_back_invalid_batch() {
-    let (pool, router) = postgres_test_context().await;
     let teacher_id = Uuid::new_v4();
+    let (pool, router) = postgres_test_context(teacher_id).await;
     let session_id = Uuid::new_v4();
     let device_id = format!("test-http-{}", Uuid::new_v4());
     let started_at = Utc::now();
     let request = json!({
-        "teacher_id": teacher_id,
         "events": [
             {
                 "event_id": Uuid::new_v4(),

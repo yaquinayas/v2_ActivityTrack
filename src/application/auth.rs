@@ -1,10 +1,15 @@
-//forms depende de una abstracción, no de jwt, pem, rs256
 use crate::domain::auth::AuthUser;
+use thiserror::Error;
 
-#[derive(Debug)]
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum AuthError {
+    #[error("Invalid authentication token.")]
     InvalidToken,
+
+    #[error("Authentication token has expired.")]
     Expired,
+
+    #[error("The authenticated user does not have the required permission.")]
     Forbidden,
 }
 

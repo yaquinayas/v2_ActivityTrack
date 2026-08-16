@@ -3,7 +3,6 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    application::activity::process_activity_events_request::ProcessActivityEventsRequest,
     domain::activity::activity_event::ActivityEventPayload,
     interfaces::http::activity_events_dto::ProcessActivityEventsRequestDto,
 };
@@ -18,7 +17,6 @@ fn request_dto_deserializes_and_maps_to_domain() {
     let occurred_at = Utc.with_ymd_and_hms(2026, 8, 12, 14, 0, 0).unwrap();
 
     let value = json!({
-        "teacher_id": teacher_id,
         "events": [{
             "event_id": event_id,
             "session_id": session_id,
@@ -32,7 +30,7 @@ fn request_dto_deserializes_and_maps_to_domain() {
     });
 
     let dto: ProcessActivityEventsRequestDto = serde_json::from_value(value).unwrap();
-    let request = ProcessActivityEventsRequest::from(dto);
+    let request = dto.into_request(teacher_id);
     let event = &request.events[0];
 
     assert_eq!(request.teacher_id, teacher_id);
@@ -53,7 +51,6 @@ fn request_dto_deserializes_and_maps_to_domain() {
 #[test]
 fn request_dto_rejects_unknown_event_type() {
     let value = json!({
-        "teacher_id": Uuid::new_v4(),
         "events": [{
             "event_id": Uuid::new_v4(),
             "session_id": Uuid::new_v4(),

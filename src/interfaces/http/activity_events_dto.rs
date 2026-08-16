@@ -14,7 +14,6 @@ use crate::{
 
 #[derive(Debug, Deserialize)]
 pub struct ProcessActivityEventsRequestDto {
-    pub teacher_id: Uuid,
     pub events: Vec<ActivityEventDto>,
 }
 
@@ -73,11 +72,11 @@ pub struct RejectedActivityEventDto {
     pub reason: String,
 }
 
-impl From<ProcessActivityEventsRequestDto> for ProcessActivityEventsRequest {
-    fn from(dto: ProcessActivityEventsRequestDto) -> Self {
-        Self {
-            teacher_id: dto.teacher_id,
-            events: dto.events.into_iter().map(ActivityEvent::from).collect(),
+impl ProcessActivityEventsRequestDto {
+    pub fn into_request(self, teacher_id: Uuid) -> ProcessActivityEventsRequest {
+        ProcessActivityEventsRequest {
+            teacher_id,
+            events: self.events.into_iter().map(ActivityEvent::from).collect(),
         }
     }
 }

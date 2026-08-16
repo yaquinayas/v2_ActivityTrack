@@ -50,8 +50,8 @@ Sprint 4 – Interfaces y despliegue base ✅
 21. ✅ Uso de PORT para Cloud Run.
 22. ✅ Dockerfile y .dockerignore.
 
-Sprint 5 – Autenticación y autorización JWT
-===========================================
+Sprint 5 – Autenticación y autorización JWT ✅
+================================================
 
 Objetivo:
 
@@ -59,23 +59,31 @@ Validar en todos los endpoints protegidos el token emitido por AuthService,
 obtener el UUID del usuario desde el claim sub y aplicar sus permisos. GET
 /health permanecerá público.
 
-23. ⬜ Completar AuthUser en Domain y exportar el módulo domain::auth.
-24. ⬜ Mantener TokenValidator y AuthError como contratos de Application.
-25. ⬜ Incorporar y configurar jsonwebtoken para la validación RS256.
-26. ⬜ Exportar infrastructure::auth e integrar JwtRs256Validator.
-27. ⬜ Cargar la clave pública de forma configurable en cada ambiente.
-28. ⬜ Implementar un extractor o middleware Axum para Authorization: Bearer.
-29. ⬜ Validar firma, algoritmo RS256, exp, sub, aud e iss.
-30. ⬜ Extraer user_id, email y permisos sin confiar en datos equivalentes
+23. ✅ Completar AuthUser en Domain y exportar el módulo domain::auth.
+24. ✅ Mantener TokenValidator y AuthError como contratos de Application.
+25. ✅ Incorporar y configurar jsonwebtoken para la validación RS256.
+26. ✅ Exportar infrastructure::auth e integrar JwtRs256Validator.
+27. ✅ Cargar inicialmente keys/public.pem desde main y copiar únicamente la
+       clave pública en la imagen Docker.
+    ⬜ Hacer configurable la ruta y rotación en Cloud Run durante Sprint 10.
+28. ✅ Implementar AuthExtractor para Axum y Authorization: Bearer.
+29. ✅ Validar firma, algoritmo RS256, exp, sub, aud e iss.
+30. ✅ Extraer user_id, email y permisos sin confiar en datos equivalentes
        enviados dentro del body, path o query.
-31. ⬜ Traducir token ausente, inválido o expirado a HTTP 401.
-32. ⬜ Traducir falta de privilegios a HTTP 403.
-33. ⬜ Definir y aplicar permisos por endpoint.
-34. ⬜ Proteger POST /activity-events/batch y obtener el teacher_id autenticado.
-35. ⬜ Permitir la cabecera Authorization en CORS.
-36. ⬜ Tests unitarios de tokens válidos, expirados, alterados y con claims
+31. ✅ Traducir token ausente, inválido o expirado a HTTP 401.
+32. ✅ Traducir falta de privilegios a HTTP 403.
+33. ✅ Configurar los IDs teacher/admin y aplicarlos a los endpoints actuales.
+34. ✅ Proteger POST /activity-events/batch, eliminar teacher_id del DTO y
+       obtenerlo exclusivamente desde sub.
+35. ✅ Permitir la cabecera Authorization en CORS.
+36. ✅ Tests unitarios de tokens válidos, expirados, alterados y con claims
        incorrectos.
-37. ⬜ Tests HTTP para endpoints públicos, autenticados y sin privilegios.
+    ✅ Tests de PEM inválido, token malformado, clasificación de expiración y
+       comprobación de permisos.
+    ✅ Tests criptográficos con JWT RS256 válidos, expirados, alterados y claims
+       incorrectos emitidos con un par de claves exclusivo de pruebas.
+37. ✅ Tests HTTP para endpoint público, autenticación obligatoria, acceso con
+       permiso y respuesta 403 sin privilegios.
 
 Seguridad y decisiones pendientes:
 
@@ -87,10 +95,9 @@ Seguridad y decisiones pendientes:
   activitytracking.admin, identificados actualmente por sus UUID en AuthService.
 - ✅ Los UUID de los permisos exigidos por cada tipo de acceso serán ajustables
   mediante configuración, evitando fijarlos en el código.
-- ⚠️ Confirmar el formato definitivo del claim perms: UUID de permiso o nombre.
-  Recomendación actual: mantener UUID para identidad estable y usar los nombres
-  solo como descripción legible. AuthUser puede conservar Vec<String> y comparar
-  contra los UUID configurados. R/ De acuerdo
+- ✅ El claim perms utiliza UUID de permiso como identificador estable. Los
+  nombres quedan como descripción legible; AuthUser conserva Vec<String> y los
+  compara con TEACHER_PERMISSION_ID y ADMIN_PERMISSION_ID configurables.
 - ✅ Inicialmente public.pem se carga desde keys/public.pem mediante
   std::fs::read("keys/public.pem").
 - ⚠️ La ruta configurable y la rotación de public.pem en Cloud Run se dejan
@@ -106,6 +113,13 @@ Criterio de salida:
 - El UUID del docente proviene de sub y los privilegios provienen del token.
 - cargo fmt, cargo check y cargo test finalizan correctamente.
 
+Validación actual:
+
+- ✅ cargo fmt.
+- ✅ cargo check --tests.
+- ✅ cargo test -- --test-threads=1: 49 tests aprobados, 0 fallidos.
+- ✅ Sprint 5 cerrado.
+
 
 Sprint 6 – Consulta de sesiones
 ===============================
@@ -113,7 +127,7 @@ Sprint 6 – Consulta de sesiones
 Objetivo:
 
 Permitir que el docente autenticado consulte exclusivamente sus sesiones,
-segmentos y eventos históricos.
+segmentos y eventos históricos. Si tiene el perms de admin si puede leer todo
 
 38. ⬜ Definir contratos de consulta en Application.
 39. ⬜ Implementar repositorio de lectura por teacher_id.

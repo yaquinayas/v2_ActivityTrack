@@ -2,27 +2,59 @@ use std::sync::Arc;
 
 use axum::{
     Router,
-    http::{HeaderValue, Method, StatusCode, header::CONTENT_TYPE},
+    extract::FromRef,
+    http::{
+        HeaderValue, Method, StatusCode,
+        header::{AUTHORIZATION, CONTENT_TYPE},
+    },
     routing::{get, post},
 };
 use tower_http::cors::CorsLayer;
 
 use crate::{
+    application::auth::TokenValidator,
     infrastructure::persistence::postgres::persistence_service::PersistenceService,
     interfaces::http::activity_events_handler::process_activity_events,
 };
 
-pub fn create_router(service: Arc<PersistenceService>) -> Router {
+#[derive(Clone)]
+pub struct AppState {
+    pub service: Arc<PersistenceService>,
+    pub token_validator: Arc<dyn TokenValidator>,
+    pub teacher_permission_id: String,
+    pub admin_permission_id: String,
+}
+
+impl AppState {
+    pub fn new(
+        service: Arc<PersistenceService>,
+        token_validator: Arc<dyn TokenValidator>,
+        teacher_permission_id: String,
+        admin_permission_id: String,
+    ) -> Self {
+        Self {
+            service,
+            token_validator,
+            teacher_permission_id,
+            admin_permission_id,
+        }
+    }
+}
+
+impl FromRef<AppState> for Arc<dyn TokenValidator> {
+    fn from_ref(state: &AppState) -> Self {
+        Arc::clone(&state.token_validator)
+    }
+}
+
+pub fn create_router(state: AppState) -> Router {
     let allowed_origin = std::env::var("CORS_ALLOWED_ORIGIN")
         .unwrap_or_else(|_| "http://localhost:5173".to_string());
 
-    create_router_with_allowed_origin(service, &allowed_origin)
+    create_router_with_allowed_origin(state, &allowed_origin)
 }
 
-pub fn create_router_with_allowed_origin(
-    service: Arc<PersistenceService>,
-    allowed_origin: &str,
-) -> Router {
+pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) -> Router {
     let allowed_origin = allowed_origin
         .parse::<HeaderValue>()
         .expect("CORS_ALLOWED_ORIGIN must be a valid HTTP origin");
@@ -30,12 +62,12 @@ pub fn create_router_with_allowed_origin(
     let cors = CorsLayer::new()
         .allow_origin(allowed_origin)
         .allow_methods([Method::GET, Method::POST])
-        .allow_headers([CONTENT_TYPE]);
+        .allow_headers([CONTENT_TYPE, AUTHORIZATION]);
 
     Router::new()
         .route("/health", get(health))
         .route("/activity-events/batch", post(process_activity_events))
-        .with_state(service)
+        .with_state(state)
         .layer(cors)
 }
 

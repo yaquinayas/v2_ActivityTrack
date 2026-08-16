@@ -6,15 +6,22 @@ mod application;
 mod domain;
 mod infrastructure;
 mod interfaces;
+mod presentation;
 
+use application::auth::TokenValidator;
+use infrastructure::auth::jwt::JwtRs256Validator;
 use infrastructure::persistence::postgres::persistence_service::PersistenceService;
-use interfaces::http::router::create_router;
+use interfaces::http::router::{AppState, create_router};
 
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be defined");
+    let teacher_permission_id = std::env::var("TEACHER_PERMISSION_ID")
+        .unwrap_or_else(|_| "61817bfd-4f48-4084-ba52-c6edb040d9f7".to_string());
+    let admin_permission_id = std::env::var("ADMIN_PERMISSION_ID")
+        .unwrap_or_else(|_| "3306fb9e-0ec3-4acd-9ca1-b21a8ed388ff".to_string());
     let server_address = match std::env::var("PORT") {
         Ok(port) => format!("0.0.0.0:{port}"),
         Err(_) => std::env::var("SERVER_ADDRESS").unwrap_or_else(|_| "127.0.0.1:3000".to_string()),
@@ -29,7 +36,15 @@ async fn main() {
         .await
         .expect("Could not bind the HTTP server");
 
-    let app = create_router(Arc::new(PersistenceService::new(pool)));
+    let public_pem = std::fs::read("keys/public.pem").expect("Failed to read public key");
+    let token_validator: Arc<dyn TokenValidator> =
+        Arc::new(JwtRs256Validator::from_pem(&public_pem).expect("Failed to parse public key"));
+    let app = create_router(AppState::new(
+        Arc::new(PersistenceService::new(pool)),
+        token_validator,
+        teacher_permission_id,
+        admin_permission_id,
+    ));
 
     axum::serve(listener, app)
         .await
