@@ -23,6 +23,10 @@ use crate::{
         activity_sessions_handler::{
             get_active_activity_session, get_activity_session_detail, list_activity_sessions,
         },
+        activity_suggestions_handler::{
+            create_activity_suggestion, get_activity_suggestion, list_activity_suggestions,
+            remove_activity_suggestion, review_activity_suggestion, update_activity_suggestion,
+        },
         onboarding_handler::{get_my_onboarding, update_my_onboarding},
     },
 };
@@ -109,6 +113,20 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
         .route(
             "/users/me/onboarding",
             get(get_my_onboarding).patch(update_my_onboarding),
+        )
+        .route(
+            "/activity-suggestions",
+            get(list_activity_suggestions).post(create_activity_suggestion),
+        )
+        .route(
+            "/activity-suggestions/{id}",
+            get(get_activity_suggestion)
+                .patch(update_activity_suggestion)
+                .delete(remove_activity_suggestion),
+        )
+        .route(
+            "/activity-suggestions/{id}/review",
+            patch(review_activity_suggestion),
         )
         .with_state(state)
         .layer(cors)

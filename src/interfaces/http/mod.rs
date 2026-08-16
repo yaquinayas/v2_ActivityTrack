@@ -4,6 +4,8 @@ pub mod activity_events_dto;
 pub mod activity_events_handler;
 pub mod activity_sessions_dto;
 pub mod activity_sessions_handler;
+pub mod activity_suggestions_dto;
+pub mod activity_suggestions_handler;
 pub mod onboarding_dto;
 pub mod onboarding_handler;
 pub mod router;
@@ -16,6 +18,9 @@ mod activity_events_dto_test;
 
 #[cfg(test)]
 mod activity_sessions_dto_test;
+
+#[cfg(test)]
+mod activity_suggestions_dto_test;
 
 #[cfg(test)]
 mod onboarding_dto_test;

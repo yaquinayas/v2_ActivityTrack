@@ -950,3 +950,156 @@ async fn onboarding_routes_require_teacher_permission() {
 
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Could not connect to the PostgreSQL test database");
+    let teacher_id = Uuid::new_v4();
+    let other_teacher_id = Uuid::new_v4();
+    let admin_id = Uuid::new_v4();
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        teacher_id,
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let other_teacher_router = create_router(app_state(
+        pool.clone(),
+        other_teacher_id,
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        admin_id,
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+
+    let create_response = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-suggestions",
+            json!({
+                "proposed_name": "Suggested from HTTP",
+                "proposed_description": "HTTP lifecycle"
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(create_response.status(), StatusCode::CREATED);
+    let created = response_json(create_response).await;
+    let suggestion_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["teacher_id"], teacher_id.to_string());
+    assert_eq!(created["status"], "Pending");
+
+    let scoped_list = teacher_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-suggestions?teacher_id={other_teacher_id}&status=Pending"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(scoped_list.status(), StatusCode::OK);
+    assert!(
+        response_json(scoped_list)
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["teacher_id"] == teacher_id.to_string())
+    );
+
+    let forbidden_detail = other_teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-suggestions/{suggestion_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(forbidden_detail.status(), StatusCode::FORBIDDEN);
+
+    let update_response = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/activity-suggestions/{suggestion_id}"),
+            json!({ "proposed_name": "Updated suggestion", "proposed_description": null }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(update_response.status(), StatusCode::OK);
+
+    let forbidden_review = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/activity-suggestions/{suggestion_id}/review"),
+            json!({ "status": "Rejected", "review_comment": "Not allowed" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden_review.status(), StatusCode::FORBIDDEN);
+
+    let code = format!("HTTP_SUGGESTION_{}", Uuid::new_v4().simple()).to_uppercase();
+    let review_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/activity-suggestions/{suggestion_id}/review"),
+            json!({
+                "status": "Approved",
+                "review_comment": "Approved by HTTP test",
+                "code": code,
+                "name": "Approved HTTP activity",
+                "description": null
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(review_response.status(), StatusCode::OK);
+    let approved = response_json(review_response).await;
+    assert_eq!(approved["status"], "Approved");
+    assert_eq!(approved["reviewed_by"], admin_id.to_string());
+    let definition_id =
+        Uuid::parse_str(approved["created_activity_definition_id"].as_str().unwrap()).unwrap();
+
+    let cancel_response = teacher_router
+        .oneshot(
+            Request::delete(format!("/activity-suggestions/{suggestion_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cancel_response.status(), StatusCode::NO_CONTENT);
+
+    let admin_detail = admin_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-suggestions/{suggestion_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(admin_detail.status(), StatusCode::OK);
+    let cancelled = response_json(admin_detail).await;
+    assert_eq!(cancelled["status"], "Cancelled");
+    assert_eq!(cancelled["created_activity_definition_id"], Value::Null);
+    let definition_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM activity_definitions WHERE id = $1)")
+            .bind(definition_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!definition_exists);
+
+    sqlx::query("DELETE FROM activity_suggestions WHERE id = $1")
+        .bind(suggestion_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}

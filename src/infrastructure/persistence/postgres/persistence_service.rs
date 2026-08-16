@@ -16,14 +16,22 @@ use crate::{
         process_activity_events_response::ProcessActivityEventsResponse,
         process_activity_events_use_case::ProcessActivityEventsUseCase,
     },
+    application::activity_suggestion_repository::{
+        ActivitySuggestionQuery, ActivitySuggestionRepository, CreateActivitySuggestion,
+        ReviewActivitySuggestion, UpdateActivitySuggestion,
+    },
     application::onboarding_repository::OnboardingRepository,
     domain::activity::activity_definition::ActivityDefinition,
-    domain::{activity::repository_error::RepositoryError, onboarding::TeacherOnboarding},
+    domain::{
+        activity::repository_error::RepositoryError, activity_suggestion::ActivitySuggestion,
+        onboarding::TeacherOnboarding,
+    },
     infrastructure::persistence::postgres::{
         activity_definition_repository::SqlxActivityDefinitionRepository,
         activity_event_repository::SqlxActivityEventRepository,
         activity_session_query_repository::SqlxActivitySessionQueryRepository,
         activity_session_repository::SqlxActivitySessionRepository,
+        activity_suggestion_repository::SqlxActivitySuggestionRepository,
         onboarding_repository::SqlxOnboardingRepository,
     },
 };
@@ -169,6 +177,65 @@ impl PersistenceService {
     ) -> Result<TeacherOnboarding, RepositoryError> {
         SqlxOnboardingRepository::new(self.pool.clone())
             .complete(teacher_id)
+            .await
+    }
+
+    pub async fn create_activity_suggestion(
+        &self,
+        command: &CreateActivitySuggestion,
+    ) -> Result<ActivitySuggestion, RepositoryError> {
+        SqlxActivitySuggestionRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn list_activity_suggestions(
+        &self,
+        query: &ActivitySuggestionQuery,
+    ) -> Result<Vec<ActivitySuggestion>, RepositoryError> {
+        SqlxActivitySuggestionRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_activity_suggestion(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<Option<ActivitySuggestion>, RepositoryError> {
+        SqlxActivitySuggestionRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn update_activity_suggestion(
+        &self,
+        id: uuid::Uuid,
+        teacher_id: uuid::Uuid,
+        command: &UpdateActivitySuggestion,
+    ) -> Result<ActivitySuggestion, RepositoryError> {
+        SqlxActivitySuggestionRepository::new(self.pool.clone())
+            .update_pending(id, teacher_id, command)
+            .await
+    }
+
+    pub async fn remove_activity_suggestion(
+        &self,
+        id: uuid::Uuid,
+        teacher_id: uuid::Uuid,
+    ) -> Result<(), RepositoryError> {
+        SqlxActivitySuggestionRepository::new(self.pool.clone())
+            .remove_by_teacher(id, teacher_id)
+            .await
+    }
+
+    pub async fn review_activity_suggestion(
+        &self,
+        id: uuid::Uuid,
+        reviewed_by: uuid::Uuid,
+        review: &ReviewActivitySuggestion,
+    ) -> Result<ActivitySuggestion, RepositoryError> {
+        SqlxActivitySuggestionRepository::new(self.pool.clone())
+            .review_pending(id, reviewed_by, review)
             .await
     }
 }

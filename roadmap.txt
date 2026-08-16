@@ -249,8 +249,8 @@ Decisiones pendientes:
 - ✅ El CHECK de estados acordado ya aparece en docs/database/schema.sql.
 
 
-Sprint 9 – Sugerencias de actividades (EN PROGRESO)
-==================================================
+Sprint 9 – Sugerencias de actividades (COMPLETADO)
+================================================
 
 Objetivo:
 
@@ -258,15 +258,15 @@ Permitir que el docente proponga actividades y consulte el estado de sus
 sugerencias, con un flujo administrativo de revisión.
 
 62. ✅ Crear modelo, estados y contratos de activity_suggestions.
-63. ⬜ Implementar repositorio PostgreSQL.
-64. ⬜ Implementar POST /activity-suggestions.
-65. ⬜ Implementar GET /activity-suggestions del docente autenticado.
-66. ⬜ Implementar GET /activity-suggestions/{id} con control de pertenencia.
-67. ⬜ Implementar revisión administrativa.
-68. ⬜ Vincular created_activity_definition_id cuando una sugerencia sea
+63. ✅ Implementar repositorio PostgreSQL.
+64. ✅ Implementar POST /activity-suggestions.
+65. ✅ Implementar GET /activity-suggestions del docente autenticado.
+66. ✅ Implementar GET /activity-suggestions/{id} con control de pertenencia.
+67. ✅ Implementar revisión administrativa.
+68. ✅ Vincular created_activity_definition_id cuando una sugerencia sea
        aprobada.
-69. ⬜ Aplicar permisos de docente y administrador.
-70. ⬜ Tests unitarios, transaccionales y HTTP.
+69. ✅ Aplicar permisos de docente y administrador.
+70. ✅ Tests unitarios, transaccionales y HTTP.
 
 Ruta administrativa propuesta:
 
@@ -274,9 +274,11 @@ Ruta administrativa propuesta:
 
 Decisiones pendientes:
 
-- ✅ Estados: Pending, Approved, Rejected y Cancelled. Cancelled corresponde al
-  docente; Rejected corresponde al administrador.
-- ✅ Una sugerencia Pending puede editarse o cancelarse por su docente.
+- ✅ Estados: Pending, Approved, Rejected y Cancelled. Rejected corresponde a
+  la revisión administrativa; Cancelled registra la cancelación de una
+  sugerencia previamente aprobada.
+- ✅ Una sugerencia Pending puede editarse por su docente. También puede
+  eliminarse físicamente mediante DELETE mientras no haya sido revisada.
 - ✅ Solo admin puede aprobar o rechazar. Aprobar requiere status,
   review_comment y los campos code, name y description de activity_definition.
   Rechazar requiere status y review_comment.
@@ -286,12 +288,22 @@ Decisiones pendientes:
   propias y admin puede consultar todas.
 - ✅ Filtros y paginación: status, teacher_id solo para admin, created_from,
   created_to, limit y offset; orden created_at DESC.
-- ⚠️ Definir las rutas y payloads para editar y cancelar una sugerencia Pending.
-Para editar PATCH /activity-suggestions/{id} en el cuerpo va el ajustables
-Para eliminar DELETE /activity-suggestions/{id}. El delete solo estará disponible para el usuario final si no ha recibido review del admin
-- ⚠️ Confirmar CHECK para los cuatro estados e índices por teacher_id y status.
-- ⚠️ Confirmar FK de created_activity_definition_id. reviewed_by solo puede
-  tener FK si los usuarios existen en esta misma base de datos.
+- ✅ PATCH /activity-suggestions/{id} permite al docente modificar los campos
+  ajustables mientras la sugerencia esté Pending.
+- ✅ DELETE /activity-suggestions/{id} elimina físicamente una sugerencia
+  Pending que todavía no ha sido revisada.
+- ✅ Si una sugerencia Approved se cancela, la operación debe comprobar que
+  su created_activity_definition_id no tenga referencias en activity_segments.
+  Si no tiene referencias, cambia la sugerencia a Cancelled, limpia el vínculo
+  created_activity_definition_id y elimina la activity_definition dentro de la
+  misma transacción. Si existen segmentos, toda la operación falla y la
+  sugerencia permanece Approved.
+- ✅ Las sugerencias Rejected y Cancelled se conservan como historial.
+- ✅ schema.sql incluye el CHECK para los cuatro estados, los índices por
+  teacher_id y status, y la FK de created_activity_definition_id hacia
+  activity_definitions.
+- ✅ reviewed_by no tiene FK local porque la identidad del usuario proviene
+  del servicio de autenticación y no existe una tabla local de usuarios.
 
 
 Sprint 10 – Integración y cierre del contrato móvil

@@ -60,11 +60,7 @@ pub trait ActivitySuggestionRepository {
         command: &UpdateActivitySuggestion,
     ) -> Result<ActivitySuggestion, RepositoryError>;
 
-    async fn cancel_pending(
-        &self,
-        id: Uuid,
-        teacher_id: Uuid,
-    ) -> Result<ActivitySuggestion, RepositoryError>;
+    async fn remove_by_teacher(&self, id: Uuid, teacher_id: Uuid) -> Result<(), RepositoryError>;
 
     async fn review_pending(
         &self,

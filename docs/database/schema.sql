@@ -110,6 +110,16 @@ CREATE TABLE activity_suggestions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE activity_suggestions
+ADD CONSTRAINT chk_activity_suggestion_status
+CHECK (
+    status IN (
+        'Pending',
+        'Approved',
+        'Rejected',
+        'Cancelled'
+    )
+);
 
 CREATE TABLE teacher_onboarding (
     teacher_id UUID PRIMARY KEY,
@@ -121,3 +131,15 @@ CREATE TABLE teacher_onboarding (
 ALTER TABLE teacher_onboarding
 ADD CONSTRAINT chk_initial_survey_status
 CHECK (initial_survey_status IN ('Pending', 'Completed'));
+
+
+CREATE INDEX idx_activity_suggestions_teacher_id
+    ON activity_suggestions (teacher_id);
+
+CREATE INDEX idx_activity_suggestions_status
+    ON activity_suggestions (status);
+
+ALTER TABLE activity_suggestions
+ADD CONSTRAINT fk_activity_suggestions_activity_definition
+FOREIGN KEY (created_activity_definition_id)
+REFERENCES activity_definitions(id);
