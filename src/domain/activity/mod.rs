@@ -2,6 +2,7 @@ pub mod errors;
 pub mod event_kind;
 
 // Se agregarán en los siguientes pasos
+pub mod activity_definition;
 pub mod activity_event;
 pub mod activity_segment;
 pub mod activity_session;
