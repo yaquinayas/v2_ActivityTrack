@@ -216,8 +216,8 @@ Decisiones pendientes:
   referencias en activity_segments. Si existen referencias responde HTTP 409.
 
 
-Sprint 8 – Onboarding del docente (EN PROGRESO)
-==============================================
+Sprint 8 – Onboarding del docente (COMPLETADO EN CÓDIGO)
+=======================================================
 
 Objetivo:
 
@@ -226,12 +226,11 @@ usando la tabla teacher_onboarding documentada en schema.sql.
 
 55. ✅ Crear modelo, estados y contratos de onboarding.
 56. ✅ Implementar repositorio PostgreSQL.
-57. ⬜ Implementar GET /users/me/onboarding.
-58. ⬜ Implementar la operación para registrar o actualizar la finalización.
-59. ⬜ Asignar teacher_id desde el token.
-60. ⬜ Aplicar permisos.
-61. 🟡 Tests unitarios, de persistencia y HTTP. Están cubiertos el estado y
-    el repositorio; faltan DTOs y HTTP.
+57. ✅ Implementar GET /users/me/onboarding.
+58. ✅ Implementar la operación para registrar o actualizar la finalización.
+59. ✅ Asignar teacher_id desde el token.
+60. ✅ Aplicar permisos.
+61. ✅ Tests unitarios, de persistencia y HTTP.
 
 Decisiones pendientes:
 

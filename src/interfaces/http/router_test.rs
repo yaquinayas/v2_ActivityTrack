@@ -852,3 +852,101 @@ async fn activity_definition_routes_enforce_permissions_and_catalog_rules() {
         .unwrap();
     assert_eq!(delete_response.status(), StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn onboarding_routes_use_authenticated_teacher_and_complete_idempotently() {
+    let teacher_id = Uuid::new_v4();
+    let (pool, router) = postgres_test_context(teacher_id).await;
+
+    let get_response = router
+        .clone()
+        .oneshot(authenticated_get("/users/me/onboarding"))
+        .await
+        .unwrap();
+    assert_eq!(get_response.status(), StatusCode::OK);
+    let pending = response_json(get_response).await;
+    assert_eq!(pending["teacher_id"], teacher_id.to_string());
+    assert_eq!(pending["status"], "Pending");
+    assert_eq!(pending["completed_at"], Value::Null);
+
+    let pending_patch_response = router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            "/users/me/onboarding",
+            json!({ "status": "Pending" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(pending_patch_response.status(), StatusCode::BAD_REQUEST);
+
+    let injected_teacher_response = router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            "/users/me/onboarding",
+            json!({ "status": "Completed", "teacher_id": Uuid::new_v4() }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        injected_teacher_response.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    let complete_response = router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            "/users/me/onboarding",
+            json!({ "status": "Completed" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(complete_response.status(), StatusCode::OK);
+    let completed = response_json(complete_response).await;
+    assert_eq!(completed["teacher_id"], teacher_id.to_string());
+    assert_eq!(completed["status"], "Completed");
+    assert!(completed["completed_at"].is_string());
+
+    let repeated_response = router
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            "/users/me/onboarding",
+            json!({ "status": "Completed" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(repeated_response.status(), StatusCode::OK);
+    let repeated = response_json(repeated_response).await;
+    assert_eq!(repeated["completed_at"], completed["completed_at"]);
+
+    let stored_teacher_id: Uuid =
+        sqlx::query_scalar("SELECT teacher_id FROM teacher_onboarding WHERE teacher_id = $1")
+            .bind(teacher_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored_teacher_id, teacher_id);
+
+    sqlx::query("DELETE FROM teacher_onboarding WHERE teacher_id = $1")
+        .bind(teacher_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn onboarding_routes_require_teacher_permission() {
+    let pool = PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/activity_tracking_router_test")
+        .unwrap();
+    let router = create_router(app_state(pool, Uuid::new_v4(), Vec::new()));
+
+    let response = router
+        .oneshot(authenticated_get("/users/me/onboarding"))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

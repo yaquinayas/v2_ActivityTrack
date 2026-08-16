@@ -23,6 +23,7 @@ use crate::{
         activity_sessions_handler::{
             get_active_activity_session, get_activity_session_detail, list_activity_sessions,
         },
+        onboarding_handler::{get_my_onboarding, update_my_onboarding},
     },
 };
 
@@ -104,6 +105,10 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
         .route(
             "/activity-sessions/{session_id}",
             get(get_activity_session_detail),
+        )
+        .route(
+            "/users/me/onboarding",
+            get(get_my_onboarding).patch(update_my_onboarding),
         )
         .with_state(state)
         .layer(cors)
