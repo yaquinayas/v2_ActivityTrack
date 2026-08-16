@@ -5,6 +5,7 @@ pub mod activity_session_mapper;
 pub mod activity_session_query_repository;
 pub mod activity_session_repository;
 pub mod models;
+pub mod onboarding_repository;
 pub mod persistence_service;
 
 #[cfg(test)]
@@ -15,3 +16,6 @@ mod activity_session_query_repository_test;
 
 #[cfg(test)]
 mod activity_definition_repository_test;
+
+#[cfg(test)]
+mod onboarding_repository_test;

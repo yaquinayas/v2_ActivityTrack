@@ -16,13 +16,15 @@ use crate::{
         process_activity_events_response::ProcessActivityEventsResponse,
         process_activity_events_use_case::ProcessActivityEventsUseCase,
     },
+    application::onboarding_repository::OnboardingRepository,
     domain::activity::activity_definition::ActivityDefinition,
-    domain::activity::repository_error::RepositoryError,
+    domain::{activity::repository_error::RepositoryError, onboarding::TeacherOnboarding},
     infrastructure::persistence::postgres::{
         activity_definition_repository::SqlxActivityDefinitionRepository,
         activity_event_repository::SqlxActivityEventRepository,
         activity_session_query_repository::SqlxActivitySessionQueryRepository,
         activity_session_repository::SqlxActivitySessionRepository,
+        onboarding_repository::SqlxOnboardingRepository,
     },
 };
 
@@ -149,6 +151,24 @@ impl PersistenceService {
     pub async fn delete_activity_definition(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
         SqlxActivityDefinitionRepository::new(self.pool.clone())
             .delete(id)
+            .await
+    }
+
+    pub async fn get_or_create_teacher_onboarding(
+        &self,
+        teacher_id: uuid::Uuid,
+    ) -> Result<TeacherOnboarding, RepositoryError> {
+        SqlxOnboardingRepository::new(self.pool.clone())
+            .get_or_create(teacher_id)
+            .await
+    }
+
+    pub async fn complete_teacher_onboarding(
+        &self,
+        teacher_id: uuid::Uuid,
+    ) -> Result<TeacherOnboarding, RepositoryError> {
+        SqlxOnboardingRepository::new(self.pool.clone())
+            .complete(teacher_id)
             .await
     }
 }

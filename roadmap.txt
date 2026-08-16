@@ -216,21 +216,22 @@ Decisiones pendientes:
   referencias en activity_segments. Si existen referencias responde HTTP 409.
 
 
-Sprint 8 – Onboarding del docente
-=================================
+Sprint 8 – Onboarding del docente (EN PROGRESO)
+==============================================
 
 Objetivo:
 
 Consultar y actualizar el estado de la encuesta inicial del docente autenticado
 usando la tabla teacher_onboarding documentada en schema.sql.
 
-55. ⬜ Crear modelo, estados y contratos de onboarding.
-56. ⬜ Implementar repositorio PostgreSQL.
+55. ✅ Crear modelo, estados y contratos de onboarding.
+56. ✅ Implementar repositorio PostgreSQL.
 57. ⬜ Implementar GET /users/me/onboarding.
 58. ⬜ Implementar la operación para registrar o actualizar la finalización.
 59. ⬜ Asignar teacher_id desde el token.
 60. ⬜ Aplicar permisos.
-61. ⬜ Tests unitarios, de persistencia y HTTP.
+61. 🟡 Tests unitarios, de persistencia y HTTP. Están cubiertos el estado y
+    el repositorio; faltan DTOs y HTTP.
 
 Decisiones pendientes:
 
@@ -244,10 +245,10 @@ Decisiones pendientes:
 - ✅ Completed no puede volver a Pending en la primera versión.
 - ✅ El DDL debe incluir CHECK (initial_survey_status IN
   ('Pending', 'Completed')).
-- ⚠️ Confirmar si se acepta que GET cree el registro, dado que implica una
-  escritura, o si se prefiere una operación explícita de inicialización. R/Se confirma con el get se hace escritura si no existe
-- ⚠️ Agregar y validar la regla de consistencia: Pending requiere completed_at
-  null y Completed requiere completed_at no null. R/ Pending no lo requiere. Completed si. 
+- ✅ Se confirma que GET crea el registro como Pending si no existe.
+- ✅ Pending no exige completed_at; Completed requiere completed_at no null.
+- ⚠️ El modelo y el repositorio ya validan la consistencia, pero el CHECK de
+  estado acordado todavía no aparece en docs/database/schema.sql.
 
 
 Sprint 9 – Sugerencias de actividades
