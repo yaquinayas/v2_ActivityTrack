@@ -216,8 +216,8 @@ Decisiones pendientes:
   referencias en activity_segments. Si existen referencias responde HTTP 409.
 
 
-Sprint 8 – Onboarding del docente (COMPLETADO EN CÓDIGO)
-=======================================================
+Sprint 8 – Onboarding del docente (COMPLETADO)
+=============================================
 
 Objetivo:
 
@@ -246,19 +246,18 @@ Decisiones pendientes:
   ('Pending', 'Completed')).
 - ✅ Se confirma que GET crea el registro como Pending si no existe.
 - ✅ Pending no exige completed_at; Completed requiere completed_at no null.
-- ⚠️ El modelo y el repositorio ya validan la consistencia, pero el CHECK de
-  estado acordado todavía no aparece en docs/database/schema.sql.
+- ✅ El CHECK de estados acordado ya aparece en docs/database/schema.sql.
 
 
-Sprint 9 – Sugerencias de actividades
-=====================================
+Sprint 9 – Sugerencias de actividades (EN PROGRESO)
+==================================================
 
 Objetivo:
 
 Permitir que el docente proponga actividades y consulte el estado de sus
 sugerencias, con un flujo administrativo de revisión.
 
-62. ⬜ Crear modelo, estados y contratos de activity_suggestions.
+62. ✅ Crear modelo, estados y contratos de activity_suggestions.
 63. ⬜ Implementar repositorio PostgreSQL.
 64. ⬜ Implementar POST /activity-suggestions.
 65. ⬜ Implementar GET /activity-suggestions del docente autenticado.
@@ -285,8 +284,8 @@ Decisiones pendientes:
   misma transacción para impedir estados parciales.
 - ✅ GET /activity-suggestions usa el mismo endpoint: teacher recibe solo las
   propias y admin puede consultar todas.
-- ⚠️ Concretar filtros y paginación. Propuesta: status, teacher_id solo para
-  admin, created_from, created_to, limit y offset; orden created_at DESC. R/ Aprobado
+- ✅ Filtros y paginación: status, teacher_id solo para admin, created_from,
+  created_to, limit y offset; orden created_at DESC.
 - ⚠️ Definir las rutas y payloads para editar y cancelar una sugerencia Pending.
 Para editar PATCH /activity-suggestions/{id} en el cuerpo va el ajustables
 Para eliminar DELETE /activity-suggestions/{id}. El delete solo estará disponible para el usuario final si no ha recibido review del admin

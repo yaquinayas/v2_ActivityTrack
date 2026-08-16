@@ -118,3 +118,6 @@ CREATE TABLE teacher_onboarding (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE teacher_onboarding
+ADD CONSTRAINT chk_initial_survey_status
+CHECK (initial_survey_status IN ('Pending', 'Completed'));
