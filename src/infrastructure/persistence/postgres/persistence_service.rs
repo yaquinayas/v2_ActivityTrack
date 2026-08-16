@@ -3,13 +3,19 @@ use tokio::sync::Mutex;
 
 use crate::{
     application::activity::{
-        errors::ApplicationError, process_activity_events_request::ProcessActivityEventsRequest,
+        activity_session_query_repository::{
+            ActivitySessionDetail, ActivitySessionHistoryQuery, ActivitySessionQueryRepository,
+            ActivitySessionSummary,
+        },
+        errors::ApplicationError,
+        process_activity_events_request::ProcessActivityEventsRequest,
         process_activity_events_response::ProcessActivityEventsResponse,
         process_activity_events_use_case::ProcessActivityEventsUseCase,
     },
     domain::activity::repository_error::RepositoryError,
     infrastructure::persistence::postgres::{
         activity_event_repository::SqlxActivityEventRepository,
+        activity_session_query_repository::SqlxActivitySessionQueryRepository,
         activity_session_repository::SqlxActivitySessionRepository,
     },
 };
@@ -58,5 +64,32 @@ impl PersistenceService {
                 Err(error)
             }
         }
+    }
+
+    pub async fn list_activity_sessions(
+        &self,
+        query: &ActivitySessionHistoryQuery,
+    ) -> Result<Vec<ActivitySessionSummary>, RepositoryError> {
+        SqlxActivitySessionQueryRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_active_activity_session(
+        &self,
+        teacher_id: uuid::Uuid,
+    ) -> Result<Option<ActivitySessionSummary>, RepositoryError> {
+        SqlxActivitySessionQueryRepository::new(self.pool.clone())
+            .find_active_by_teacher(teacher_id)
+            .await
+    }
+
+    pub async fn find_activity_session_detail(
+        &self,
+        session_id: uuid::Uuid,
+    ) -> Result<Option<ActivitySessionDetail>, RepositoryError> {
+        SqlxActivitySessionQueryRepository::new(self.pool.clone())
+            .find_detail(session_id)
+            .await
     }
 }

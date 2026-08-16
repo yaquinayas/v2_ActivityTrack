@@ -121,25 +121,35 @@ Validación actual:
 - ✅ Sprint 5 cerrado.
 
 
-Sprint 6 – Consulta de sesiones
-===============================
+Sprint 6 – Consulta de sesiones — EN PROGRESO
+=============================================
 
 Objetivo:
 
 Permitir que el docente autenticado consulte exclusivamente sus sesiones,
 segmentos y eventos históricos. Si tiene el perms de admin si puede leer todo
 
-38. ⬜ Definir contratos de consulta en Application.
-39. ⬜ Implementar repositorio de lectura por teacher_id.
-40. ⬜ Implementar historial paginado.
-41. ⬜ Implementar consulta de sesión o sesiones activas.
-42. ⬜ Implementar detalle con sesión, segmentos y eventos.
+38. ✅ Definir contratos y modelos de consulta en Application.
+39. ✅ Implementar repositorio SQLx de lectura por teacher_id.
+40. ✅ Implementar historial paginado, filtrado y ordenado.
+41. ✅ Implementar consulta de sesión activa para estados Started y Paused.
+42. ✅ Implementar detalle con sesión, segmentos, nombres de actividades y
+       eventos históricos.
 43. ⬜ Crear DTOs, handlers y rutas:
        GET /activity-sessions
        GET /activity-sessions/active
        GET /activity-sessions/{session_id}
 44. ⬜ Controlar que la sesión solicitada pertenezca al docente autenticado.
 45. ⬜ Tests unitarios, de integración PostgreSQL y HTTP.
+    ✅ Prueba de integración PostgreSQL para pertenencia, filtros, paginación,
+       sesión activa y detalle.
+    ⬜ Pruebas de DTOs y endpoints HTTP.
+
+Validación actual:
+
+- ✅ cargo fmt.
+- ✅ cargo check --tests.
+- ✅ cargo test -- --test-threads=1: 50 tests aprobados, 0 fallidos.
 
 Decisiones pendientes:
 
