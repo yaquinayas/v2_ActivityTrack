@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use super::event_kind::ActivityEventKind;
+use super::{capture_mode::CaptureMode, event_kind::ActivityEventKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActivityEvent {
@@ -27,7 +27,9 @@ pub struct ActivityEventMetadata {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActivityEventPayload {
-    SessionStarted,
+    SessionStarted {
+        capture_mode: CaptureMode,
+    },
 
     SessionPaused,
 
@@ -37,6 +39,10 @@ pub enum ActivityEventPayload {
     },
 
     SessionCompleted,
+
+    SessionCancelled {
+        reason: Option<String>,
+    },
 
     ActivityStarted {
         segment_id: Uuid,
@@ -64,33 +70,23 @@ pub enum ActivityEventPayload {
 impl ActivityEvent {
     pub fn kind(&self) -> ActivityEventKind {
         match &self.payload {
-            ActivityEventPayload::SessionStarted => ActivityEventKind::SessionStarted,
+            ActivityEventPayload::SessionStarted { .. } => ActivityEventKind::SessionStarted,
 
             ActivityEventPayload::SessionPaused => ActivityEventKind::SessionPaused,
 
-            ActivityEventPayload::SessionResumed { .. } => {
-                ActivityEventKind::SessionResumed
-            }
+            ActivityEventPayload::SessionResumed { .. } => ActivityEventKind::SessionResumed,
 
-            ActivityEventPayload::SessionCompleted => {
-                ActivityEventKind::SessionCompleted
-            }
+            ActivityEventPayload::SessionCompleted => ActivityEventKind::SessionCompleted,
 
-            ActivityEventPayload::ActivityStarted { .. } => {
-                ActivityEventKind::ActivityStarted
-            }
+            ActivityEventPayload::SessionCancelled { .. } => ActivityEventKind::SessionCancelled,
 
-            ActivityEventPayload::ActivityEdited { .. } => {
-                ActivityEventKind::ActivityEdited
-            }
+            ActivityEventPayload::ActivityStarted { .. } => ActivityEventKind::ActivityStarted,
 
-            ActivityEventPayload::ActivityDeleted { .. } => {
-                ActivityEventKind::ActivityDeleted
-            }
+            ActivityEventPayload::ActivityEdited { .. } => ActivityEventKind::ActivityEdited,
 
-            ActivityEventPayload::SessionEdited { .. } => {
-                ActivityEventKind::SessionEdited
-            }
+            ActivityEventPayload::ActivityDeleted { .. } => ActivityEventKind::ActivityDeleted,
+
+            ActivityEventPayload::SessionEdited { .. } => ActivityEventKind::SessionEdited,
         }
     }
 

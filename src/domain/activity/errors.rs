@@ -2,6 +2,8 @@ use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ActivityDomainError {
+    #[error("Invalid capture mode: {0}.")]
+    InvalidCaptureMode(String),
     #[error("Invalid session state transition.")]
     InvalidStateTransition,
 

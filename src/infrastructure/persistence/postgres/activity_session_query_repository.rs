@@ -9,7 +9,9 @@ use crate::{
         ActivityEventHistory, ActivitySegmentDetail, ActivitySessionDetail,
         ActivitySessionHistoryQuery, ActivitySessionQueryRepository, ActivitySessionSummary,
     },
-    domain::activity::{repository_error::RepositoryError, session_state::SessionState},
+    domain::activity::{
+        capture_mode::CaptureMode, repository_error::RepositoryError, session_state::SessionState,
+    },
 };
 
 #[derive(sqlx::FromRow)]
@@ -17,6 +19,7 @@ struct SessionSummaryRow {
     id: Uuid,
     teacher_id: Uuid,
     state: String,
+    capture_mode: String,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
     total_duration_seconds: Option<i64>,
@@ -28,6 +31,7 @@ struct SessionDetailRow {
     id: Uuid,
     teacher_id: Uuid,
     state: String,
+    capture_mode: String,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
     total_duration_seconds: Option<i64>,
@@ -79,6 +83,8 @@ fn summary_from_row(row: SessionSummaryRow) -> Result<ActivitySessionSummary, Re
         id: row.id,
         teacher_id: row.teacher_id,
         state: parse_state(&row.state)?,
+        capture_mode: CaptureMode::try_from(row.capture_mode.as_str())
+            .map_err(|error| RepositoryError::MappingError(error.to_string()))?,
         started_at: row.started_at,
         ended_at: row.ended_at,
         total_duration_seconds: row.total_duration_seconds,
@@ -99,6 +105,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
                 session.id,
                 session.teacher_id,
                 session.state,
+                session.capture_mode,
                 session.started_at,
                 session.ended_at,
                 session.total_duration_seconds,
@@ -136,6 +143,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
                 session.id,
                 session.teacher_id,
                 session.state,
+                session.capture_mode,
                 session.started_at,
                 session.ended_at,
                 session.total_duration_seconds,
@@ -162,7 +170,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
     ) -> Result<Option<ActivitySessionDetail>, RepositoryError> {
         let session = sqlx::query_as::<_, SessionDetailRow>(
             r#"
-            SELECT id, teacher_id, state, started_at, ended_at,
+            SELECT id, teacher_id, state, capture_mode, started_at, ended_at,
                    total_duration_seconds, version, created_at, updated_at
             FROM activity_sessions
             WHERE id = $1
@@ -209,6 +217,8 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
             id: session.id,
             teacher_id: session.teacher_id,
             state: parse_state(&session.state)?,
+            capture_mode: CaptureMode::try_from(session.capture_mode.as_str())
+                .map_err(|error| RepositoryError::MappingError(error.to_string()))?,
             started_at: session.started_at,
             ended_at: session.ended_at,
             total_duration_seconds: session.total_duration_seconds,

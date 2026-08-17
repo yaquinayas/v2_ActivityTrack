@@ -1,14 +1,11 @@
-use chrono::{Duration, Utc, TimeZone};
-use uuid::Uuid;
 use super::errors::ActivityDomainError;
+use chrono::{Duration, TimeZone, Utc};
+use uuid::Uuid;
 
 use super::{
-    activity_event::{
-        ActivityEvent,
-        ActivityEventMetadata,
-        ActivityEventPayload,
-    },
+    activity_event::{ActivityEvent, ActivityEventMetadata, ActivityEventPayload},
     activity_session::ActivitySession,
+    capture_mode::CaptureMode,
     session_state::SessionState,
 };
 
@@ -17,11 +14,8 @@ fn my_first_test() {
     assert_eq!(2 + 2, 4);
 }
 
-
 //helpers
-fn metadata(
-    occurred_at: chrono::DateTime<Utc>,
-) -> ActivityEventMetadata {
+fn metadata(occurred_at: chrono::DateTime<Utc>) -> ActivityEventMetadata {
     ActivityEventMetadata {
         id: Uuid::new_v4(),
         device_id: "device-1".to_string(),
@@ -30,14 +24,13 @@ fn metadata(
     }
 }
 
-fn session_started_event(
-    session_id: Uuid,
-    occurred_at: chrono::DateTime<Utc>,
-) -> ActivityEvent {
+fn session_started_event(session_id: Uuid, occurred_at: chrono::DateTime<Utc>) -> ActivityEvent {
     ActivityEvent {
         session_id,
         metadata: metadata(occurred_at),
-        payload: ActivityEventPayload::SessionStarted,
+        payload: ActivityEventPayload::SessionStarted {
+            capture_mode: CaptureMode::Live,
+        },
     }
 }
 
@@ -57,14 +50,21 @@ fn activity_started_event(
     }
 }
 
-fn session_completed_event(
-    session_id: Uuid,
-    occurred_at: chrono::DateTime<Utc>,
-) -> ActivityEvent {
+fn session_completed_event(session_id: Uuid, occurred_at: chrono::DateTime<Utc>) -> ActivityEvent {
     ActivityEvent {
         session_id,
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::SessionCompleted,
+    }
+}
+
+fn session_cancelled_event(session_id: Uuid, occurred_at: chrono::DateTime<Utc>) -> ActivityEvent {
+    ActivityEvent {
+        session_id,
+        metadata: metadata(occurred_at),
+        payload: ActivityEventPayload::SessionCancelled {
+            reason: Some("Test session".to_string()),
+        },
     }
 }
 
@@ -74,13 +74,61 @@ fn new_session() -> ActivitySession {
         Uuid::new_v4(),
         Uuid::new_v4(),
         Utc::now(),
+        CaptureMode::Live,
     )
 }
 
-fn session_paused_event(
-    session_id: Uuid,
-    occurred_at: chrono::DateTime<Utc>,
-) -> ActivityEvent {
+#[test]
+fn session_cancelled_closes_active_segment_and_preserves_duration() {
+    let started_at = Utc.with_ymd_and_hms(2026, 8, 16, 14, 0, 0).unwrap();
+    let activity_started_at = started_at + Duration::minutes(5);
+    let cancelled_at = started_at + Duration::minutes(20);
+    let mut session = new_session();
+    let session_id = session.id;
+
+    session
+        .apply(session_started_event(session_id, started_at))
+        .unwrap();
+    session
+        .apply(activity_started_event(
+            session_id,
+            activity_started_at,
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        ))
+        .unwrap();
+    session
+        .apply(session_cancelled_event(session_id, cancelled_at))
+        .unwrap();
+
+    assert_eq!(session.state, SessionState::Cancelled);
+    assert_eq!(session.ended_at, Some(cancelled_at));
+    assert_eq!(session.segments[0].ended_at, Some(cancelled_at));
+    assert_eq!(session.total_duration_seconds, Some(15 * 60));
+}
+
+#[test]
+fn completed_session_cannot_be_cancelled() {
+    let started_at = Utc::now();
+    let completed_at = started_at + Duration::minutes(30);
+    let mut session = new_session();
+    let session_id = session.id;
+
+    session
+        .apply(session_started_event(session_id, started_at))
+        .unwrap();
+    session
+        .apply(session_completed_event(session_id, completed_at))
+        .unwrap();
+
+    let result = session.apply(session_cancelled_event(
+        session_id,
+        completed_at + Duration::minutes(1),
+    ));
+    assert_eq!(result.unwrap_err(), ActivityDomainError::SessionCompleted);
+}
+
+fn session_paused_event(session_id: Uuid, occurred_at: chrono::DateTime<Utc>) -> ActivityEvent {
     ActivityEvent {
         session_id,
         metadata: metadata(occurred_at),
@@ -134,9 +182,7 @@ fn activity_deleted_event(
     ActivityEvent {
         session_id,
         metadata: metadata(occurred_at),
-        payload: ActivityEventPayload::ActivityDeleted {
-            segment_id,
-        },
+        payload: ActivityEventPayload::ActivityDeleted { segment_id },
     }
 }
 
@@ -168,11 +214,8 @@ fn session_edited_event(
 */
 #[test]
 fn session_started_initializes_session() {
-    
     //let started_at = Utc::now();
-    let started_at = Utc
-    .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-    .unwrap();
+    let started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_at = started_at + Duration::minutes(5);
 
@@ -203,7 +246,6 @@ fn session_started_initializes_session() {
     assert_eq!(segment.started_at, activity_at);
     assert!(segment.ended_at.is_none());
     assert_eq!(session.version, 2);
-
 }
 
 /*
@@ -215,9 +257,7 @@ fn session_started_initializes_session() {
 */
 #[test]
 fn activity_started_closes_previous_segment() {
-    let started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let first_activity_at = started_at + Duration::minutes(5);
     let second_activity_at = started_at + Duration::minutes(30);
@@ -232,11 +272,12 @@ fn activity_started_closes_previous_segment() {
     let session_id = session.id;
 
     session
-        .apply(session_started_event(session_id,started_at))
+        .apply(session_started_event(session_id, started_at))
         .unwrap();
 
     session
-        .apply(activity_started_event(session_id,
+        .apply(activity_started_event(
+            session_id,
             first_activity_at,
             first_segment_id,
             first_activity,
@@ -244,7 +285,8 @@ fn activity_started_closes_previous_segment() {
         .unwrap();
 
     session
-        .apply(activity_started_event(session_id,
+        .apply(activity_started_event(
+            session_id,
             second_activity_at,
             second_segment_id,
             second_activity,
@@ -275,9 +317,7 @@ El agregado crea un nuevo segmento reutilizando la última actividad, sin reabri
 
 #[test]
 fn session_paused_closes_active_segment() {
-    let started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_at = started_at + Duration::minutes(5);
     let paused_at = started_at + Duration::minutes(45);
@@ -302,7 +342,7 @@ fn session_paused_closes_active_segment() {
         .unwrap();
 
     session
-        .apply(session_paused_event(session_id,paused_at))
+        .apply(session_paused_event(session_id, paused_at))
         .unwrap();
 
     assert_eq!(session.state, SessionState::Paused);
@@ -324,9 +364,7 @@ Al reanudar una sesión nunca se reabre el segmento anterior. Siempre se crea un
 */
 #[test]
 fn session_resumed_reopens_last_activity() {
-    let started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_at = started_at + Duration::minutes(5);
     let paused_at = started_at + Duration::minutes(30);
@@ -354,11 +392,12 @@ fn session_resumed_reopens_last_activity() {
         .unwrap();
 
     session
-        .apply(session_paused_event(session_id,paused_at))
+        .apply(session_paused_event(session_id, paused_at))
         .unwrap();
 
     session
-        .apply(session_resumed_event(session_id,
+        .apply(session_resumed_event(
+            session_id,
             resumed_at,
             resumed_segment_id,
             None,
@@ -391,9 +430,7 @@ el evento SessionResumed trae un activity_definition_id.
 
 #[test]
 fn session_resumed_with_new_activity_creates_new_segment() {
-    let started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_at = started_at + Duration::minutes(5);
     let paused_at = started_at + Duration::minutes(30);
@@ -409,7 +446,7 @@ fn session_resumed_with_new_activity_creates_new_segment() {
     let session_id = session.id;
 
     session
-        .apply(session_started_event(session_id,started_at))
+        .apply(session_started_event(session_id, started_at))
         .unwrap();
 
     session
@@ -422,11 +459,12 @@ fn session_resumed_with_new_activity_creates_new_segment() {
         .unwrap();
 
     session
-        .apply(session_paused_event(session_id,paused_at))
+        .apply(session_paused_event(session_id, paused_at))
         .unwrap();
 
     session
-        .apply(session_resumed_event(session_id,
+        .apply(session_resumed_event(
+            session_id,
             resumed_at,
             resumed_segment_id,
             Some(second_activity),
@@ -462,11 +500,9 @@ el agregado debe:
 
  */
 
- #[test]
+#[test]
 fn session_completed_closes_active_segment_and_calculates_duration() {
-    let started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_at = started_at + Duration::minutes(5);
     let completed_at = started_at + Duration::hours(2);
@@ -497,7 +533,7 @@ fn session_completed_closes_active_segment_and_calculates_duration() {
     assert_eq!(session.state, SessionState::Completed);
 
     assert_eq!(session.ended_at, Some(completed_at));
-        //comprobando duración de la sesión
+    //comprobando duración de la sesión
     assert_eq!(session.total_duration_seconds, Some(115 * 60));
 
     assert_eq!(session.segments.len(), 1);
@@ -511,7 +547,6 @@ fn session_completed_closes_active_segment_and_calculates_duration() {
     assert_eq!(session.version, 3);
 }
 
-
 //TEST EDITED
 /*
 * ✅ No se modifica el estado (Completed).
@@ -522,9 +557,7 @@ fn session_completed_closes_active_segment_and_calculates_duration() {
  */
 #[test]
 fn activity_edited_creates_new_segment() {
-    let session_started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let session_started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let session_completed_at = session_started_at + Duration::hours(2);
 
@@ -546,7 +579,8 @@ fn activity_edited_creates_new_segment() {
         .unwrap();
 
     session
-        .apply(activity_edited_event(session_id,
+        .apply(activity_edited_event(
+            session_id,
             session_completed_at + Duration::minutes(5),
             segment_id,
             activity_definition_id,
@@ -580,9 +614,7 @@ Esperamos que el segmento no se reemplace, sino que se modifique.
 
 #[test]
 fn activity_edited_updates_existing_segment() {
-    let session_started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let session_started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_started_at = session_started_at + Duration::minutes(10);
     let session_completed_at = session_started_at + Duration::hours(2);
@@ -599,11 +631,12 @@ fn activity_edited_updates_existing_segment() {
     let session_id = session.id;
 
     session
-        .apply(session_started_event(session_id,session_started_at))
+        .apply(session_started_event(session_id, session_started_at))
         .unwrap();
 
     session
-        .apply(activity_started_event(session_id,
+        .apply(activity_started_event(
+            session_id,
             activity_started_at,
             segment_id,
             original_activity,
@@ -611,7 +644,7 @@ fn activity_edited_updates_existing_segment() {
         .unwrap();
 
     session
-        .apply(session_completed_event(session_id,session_completed_at))
+        .apply(session_completed_event(session_id, session_completed_at))
         .unwrap();
 
     session
@@ -634,10 +667,7 @@ fn activity_edited_updates_existing_segment() {
     assert_eq!(segment.activity_definition_id, edited_activity);
     assert_eq!(segment.started_at, edited_started_at);
     assert_eq!(segment.ended_at, Some(edited_ended_at));
-    assert_eq!(
-        segment.notes.as_deref(),
-        Some("Actividad editada")
-    );
+    assert_eq!(segment.notes.as_deref(), Some("Actividad editada"));
 
     assert_eq!(
         session.total_duration_seconds,
@@ -652,9 +682,7 @@ Eliminar un segmento sin modificar estado, started_at, ended_at
 */
 #[test]
 fn activity_deleted_removes_segment() {
-    let session_started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let session_started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_started_at = session_started_at + Duration::minutes(10);
     let session_completed_at = session_started_at + Duration::hours(2);
@@ -670,7 +698,8 @@ fn activity_deleted_removes_segment() {
         .unwrap();
 
     session
-        .apply(activity_started_event(session_id,
+        .apply(activity_started_event(
+            session_id,
             activity_started_at,
             segment_id,
             activity_definition_id,
@@ -682,7 +711,8 @@ fn activity_deleted_removes_segment() {
         .unwrap();
 
     session
-        .apply(activity_deleted_event(session_id,
+        .apply(activity_deleted_event(
+            session_id,
             session_completed_at + Duration::minutes(5),
             segment_id,
         ))
@@ -695,24 +725,17 @@ fn activity_deleted_removes_segment() {
     assert_eq!(session.version, 4);
 }
 
-
-
 #[test]
 fn session_edited_updates_time_range() {
-    let original_started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let original_started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let activity_started_at = original_started_at + Duration::minutes(20);
 
-    let original_completed_at =
-        original_started_at + Duration::hours(2);
+    let original_completed_at = original_started_at + Duration::hours(2);
 
-    let edited_started_at =
-        original_started_at - Duration::minutes(10);
+    let edited_started_at = original_started_at - Duration::minutes(10);
 
-    let edited_completed_at =
-        original_completed_at + Duration::minutes(30);
+    let edited_completed_at = original_completed_at + Duration::minutes(30);
 
     let activity_definition_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
@@ -725,7 +748,8 @@ fn session_edited_updates_time_range() {
         .unwrap();
 
     session
-        .apply(activity_started_event(session_id,
+        .apply(activity_started_event(
+            session_id,
             activity_started_at,
             segment_id,
             activity_definition_id,
@@ -737,7 +761,8 @@ fn session_edited_updates_time_range() {
         .unwrap();
 
     session
-        .apply(session_edited_event(session_id,
+        .apply(session_edited_event(
+            session_id,
             original_completed_at + Duration::minutes(5),
             edited_started_at,
             edited_completed_at,
@@ -763,16 +788,14 @@ fn session_edited_updates_time_range() {
     assert_eq!(session.version, 4);
 }
 
-/*Este test no aplica 
+/*Este test no aplica
 #[test]
 fn activity_edited_fails_when_segment_not_found() {
 */
 
 #[test]
 fn activity_deleted_fails_when_segment_not_found() {
-    let started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
     let completed_at = started_at + Duration::hours(1);
 
@@ -787,34 +810,26 @@ fn activity_deleted_fails_when_segment_not_found() {
         .apply(session_completed_event(session_id, completed_at))
         .unwrap();
 
-    let result = session.apply(
-        activity_deleted_event(session_id, 
-            completed_at + Duration::minutes(1),
-            Uuid::new_v4(),
-        ),
-    );
+    let result = session.apply(activity_deleted_event(
+        session_id,
+        completed_at + Duration::minutes(1),
+        Uuid::new_v4(),
+    ));
 
     assert!(result.is_err());
 
-    assert_eq!(
-        result.unwrap_err(),
-        ActivityDomainError::SegmentNotFound,
-    );
+    assert_eq!(result.unwrap_err(), ActivityDomainError::SegmentNotFound,);
 
     assert!(session.segments.is_empty());
 
     assert_eq!(session.version, 2);
 }
 
-
 #[test]
 fn activity_edited_fails_when_segments_overlap() {
-    let session_started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let session_started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
-    let session_completed_at =
-        session_started_at + Duration::hours(2);
+    let session_completed_at = session_started_at + Duration::hours(2);
 
     let first_segment_id = Uuid::new_v4();
     let second_segment_id = Uuid::new_v4();
@@ -826,7 +841,7 @@ fn activity_edited_fails_when_segments_overlap() {
     let session_id = session.id;
 
     session
-        .apply(session_started_event(session_id,session_started_at))
+        .apply(session_started_event(session_id, session_started_at))
         .unwrap();
 
     // Primer segmento
@@ -856,24 +871,19 @@ fn activity_edited_fails_when_segments_overlap() {
         .unwrap();
 
     // Intentamos editar el segundo para que se cruce con el primero.
-    let result = session.apply(
-        activity_edited_event(
-            session_id,
-            session_completed_at + Duration::minutes(3),
-            second_segment_id,
-            second_activity,
-            session_started_at + Duration::minutes(40),
-            session_started_at + Duration::minutes(80),
-            None,
-        ),
-    );
+    let result = session.apply(activity_edited_event(
+        session_id,
+        session_completed_at + Duration::minutes(3),
+        second_segment_id,
+        second_activity,
+        session_started_at + Duration::minutes(40),
+        session_started_at + Duration::minutes(80),
+        None,
+    ));
 
     assert!(result.is_err());
 
-    assert_eq!(
-        result.unwrap_err(),
-        ActivityDomainError::SegmentOverlap,
-    );
+    assert_eq!(result.unwrap_err(), ActivityDomainError::SegmentOverlap,);
     //se valida si el evento falla, el estado no cambia
     assert_eq!(session.segments.len(), 2);
 
@@ -882,12 +892,9 @@ fn activity_edited_fails_when_segments_overlap() {
 
 #[test]
 fn activity_edited_fails_when_invalid_time_range() {
-    let session_started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let session_started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
-    let session_completed_at =
-        session_started_at + Duration::hours(2);
+    let session_completed_at = session_started_at + Duration::hours(2);
 
     let mut session = new_session();
     let session_id = session.id;
@@ -900,16 +907,15 @@ fn activity_edited_fails_when_invalid_time_range() {
         .apply(session_completed_event(session_id, session_completed_at))
         .unwrap();
 
-    let result = session.apply(
-        activity_edited_event(session_id,
-            session_completed_at + Duration::minutes(1),
-            Uuid::new_v4(),
-            Uuid::new_v4(),
-            session_started_at + Duration::minutes(40),
-            session_started_at + Duration::minutes(40),
-            None,
-        ),
-    );
+    let result = session.apply(activity_edited_event(
+        session_id,
+        session_completed_at + Duration::minutes(1),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        session_started_at + Duration::minutes(40),
+        session_started_at + Duration::minutes(40),
+        None,
+    ));
 
     assert!(result.is_err());
 
@@ -925,18 +931,13 @@ fn activity_edited_fails_when_invalid_time_range() {
 
 #[test]
 fn session_edited_fails_when_segment_outside_session() {
-    let session_started_at = Utc
-        .with_ymd_and_hms(2026, 1, 15, 8, 0, 0)
-        .unwrap();
+    let session_started_at = Utc.with_ymd_and_hms(2026, 1, 15, 8, 0, 0).unwrap();
 
-    let activity_started_at =
-        session_started_at + Duration::minutes(20);
+    let activity_started_at = session_started_at + Duration::minutes(20);
 
-    let session_completed_at =
-        session_started_at + Duration::hours(2);
+    let session_completed_at = session_started_at + Duration::hours(2);
 
-    let edited_started_at =
-        session_started_at + Duration::minutes(30);
+    let edited_started_at = session_started_at + Duration::minutes(30);
 
     let activity_definition_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
@@ -949,7 +950,8 @@ fn session_edited_fails_when_segment_outside_session() {
         .unwrap();
 
     session
-        .apply(activity_started_event(session_id,
+        .apply(activity_started_event(
+            session_id,
             activity_started_at,
             segment_id,
             activity_definition_id,
@@ -960,13 +962,12 @@ fn session_edited_fails_when_segment_outside_session() {
         .apply(session_completed_event(session_id, session_completed_at))
         .unwrap();
 
-    let result = session.apply(
-        session_edited_event(session_id,
-            session_completed_at + Duration::minutes(5),
-            edited_started_at,
-            session_completed_at,
-        ),
-    );
+    let result = session.apply(session_edited_event(
+        session_id,
+        session_completed_at + Duration::minutes(5),
+        edited_started_at,
+        session_completed_at,
+    ));
 
     assert!(result.is_err());
 

@@ -143,3 +143,10 @@ ALTER TABLE activity_suggestions
 ADD CONSTRAINT fk_activity_suggestions_activity_definition
 FOREIGN KEY (created_activity_definition_id)
 REFERENCES activity_definitions(id);
+
+ALTER TABLE activity_sessions
+ADD COLUMN capture_mode VARCHAR(20) NOT NULL DEFAULT 'LIVE';
+
+ALTER TABLE activity_sessions
+ADD CONSTRAINT chk_activity_sessions_capture_mode
+CHECK (capture_mode IN ('LIVE', 'RETROSPECTIVE'));

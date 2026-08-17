@@ -317,3 +317,7 @@ Sprint 10 – Integración y cierre del contrato móvil (EN PROGRESO)
 76. ⬜ Configurar secretos y variables del ambiente Cloud Run.
 77. ⬜ Validar despliegue, health check, acceso a PostgreSQL y CORS.
 78. ✅ Ejecutar la suite completa con cargo test -- --test-threads=1.
+79. ✅ Incorporar capture_mode LIVE/RETROSPECTIVE como atributo inmutable de
+    activity_sessions, recibido mediante SessionStarted y expuesto en consultas.
+80. ✅ Incorporar SessionCancelled con reason opcional, conservar el historial,
+    cerrar el segmento activo y excluir la sesión de las consultas activas.

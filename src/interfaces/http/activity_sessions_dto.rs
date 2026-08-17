@@ -63,6 +63,7 @@ impl ActivitySessionHistoryParams {
 pub struct ActivitySessionSummaryDto {
     pub id: Uuid,
     pub state: String,
+    pub capture_mode: String,
     pub started_at: DateTime<Utc>,
     pub ended_at: Option<DateTime<Utc>>,
     pub total_duration_seconds: Option<i64>,
@@ -74,6 +75,7 @@ pub struct ActivitySessionDetailDto {
     pub id: Uuid,
     pub teacher_id: Uuid,
     pub state: String,
+    pub capture_mode: String,
     pub started_at: DateTime<Utc>,
     pub ended_at: Option<DateTime<Utc>>,
     pub total_duration_seconds: Option<i64>,
@@ -109,6 +111,7 @@ impl From<ActivitySessionSummary> for ActivitySessionSummaryDto {
         Self {
             id: session.id,
             state: session.state.to_string(),
+            capture_mode: session.capture_mode.to_string(),
             started_at: session.started_at,
             ended_at: session.ended_at,
             total_duration_seconds: session.total_duration_seconds,
@@ -123,6 +126,7 @@ impl From<ActivitySessionDetail> for ActivitySessionDetailDto {
             id: session.id,
             teacher_id: session.teacher_id,
             state: session.state.to_string(),
+            capture_mode: session.capture_mode.to_string(),
             started_at: session.started_at,
             ended_at: session.ended_at,
             total_duration_seconds: session.total_duration_seconds,

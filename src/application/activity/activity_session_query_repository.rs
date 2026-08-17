@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::domain::activity::capture_mode::CaptureMode;
 use crate::domain::activity::{repository_error::RepositoryError, session_state::SessionState};
 
 pub struct ActivitySessionHistoryQuery {
@@ -19,6 +20,7 @@ pub struct ActivitySessionSummary {
     pub id: Uuid,
     pub teacher_id: Uuid,
     pub state: SessionState,
+    pub capture_mode: CaptureMode,
     pub started_at: DateTime<Utc>,
     pub ended_at: Option<DateTime<Utc>>,
     pub total_duration_seconds: Option<i64>,
@@ -30,6 +32,7 @@ pub struct ActivitySessionDetail {
     pub id: Uuid,
     pub teacher_id: Uuid,
     pub state: SessionState,
+    pub capture_mode: CaptureMode,
     pub started_at: DateTime<Utc>,
     pub ended_at: Option<DateTime<Utc>>,
     pub total_duration_seconds: Option<i64>,

@@ -3,7 +3,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    domain::activity::activity_event::ActivityEventPayload,
+    domain::activity::{activity_event::ActivityEventPayload, capture_mode::CaptureMode},
     interfaces::http::activity_events_dto::ProcessActivityEventsRequestDto,
 };
 
@@ -64,4 +64,57 @@ fn request_dto_rejects_unknown_event_type() {
     let result = serde_json::from_value::<ProcessActivityEventsRequestDto>(value);
 
     assert!(result.is_err());
+}
+
+#[test]
+fn session_started_accepts_capture_mode_and_defaults_to_live() {
+    let base = json!({
+        "event_id": Uuid::new_v4(),
+        "session_id": Uuid::new_v4(),
+        "device_id": "device-1",
+        "sequence_number": 1,
+        "occurred_at": "2026-08-12T14:00:00Z",
+        "event_type": "SessionStarted"
+    });
+    let default_request: ProcessActivityEventsRequestDto =
+        serde_json::from_value(json!({ "events": [base.clone()] })).unwrap();
+    assert_eq!(
+        default_request.into_request(Uuid::new_v4()).events[0].payload,
+        ActivityEventPayload::SessionStarted {
+            capture_mode: CaptureMode::Live,
+        }
+    );
+
+    let mut retrospective = base;
+    retrospective["capture_mode"] = json!("RETROSPECTIVE");
+    let request: ProcessActivityEventsRequestDto =
+        serde_json::from_value(json!({ "events": [retrospective] })).unwrap();
+    assert_eq!(
+        request.into_request(Uuid::new_v4()).events[0].payload,
+        ActivityEventPayload::SessionStarted {
+            capture_mode: CaptureMode::Retrospective,
+        }
+    );
+}
+
+#[test]
+fn session_cancelled_maps_optional_reason() {
+    let value = json!({
+        "events": [{
+            "event_id": Uuid::new_v4(),
+            "session_id": Uuid::new_v4(),
+            "device_id": "device-1",
+            "sequence_number": 2,
+            "occurred_at": "2026-08-12T14:30:00Z",
+            "event_type": "SessionCancelled",
+            "reason": "Test session"
+        }]
+    });
+    let request: ProcessActivityEventsRequestDto = serde_json::from_value(value).unwrap();
+    assert_eq!(
+        request.into_request(Uuid::new_v4()).events[0].payload,
+        ActivityEventPayload::SessionCancelled {
+            reason: Some("Test session".to_string()),
+        }
+    );
 }

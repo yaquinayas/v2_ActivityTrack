@@ -2,11 +2,9 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::{
-    activity_event::{
-        ActivityEvent,
-        ActivityEventPayload,
-    },
+    activity_event::{ActivityEvent, ActivityEventPayload},
     activity_segment::ActivitySegment,
+    capture_mode::CaptureMode,
     errors::ActivityDomainError,
     session_state::SessionState,
 };
@@ -18,6 +16,8 @@ pub struct ActivitySession {
     pub teacher_id: Uuid,
 
     pub state: SessionState,
+
+    pub capture_mode: CaptureMode,
 
     pub started_at: DateTime<Utc>,
 
@@ -35,17 +35,17 @@ pub struct ActivitySession {
 }
 
 impl ActivitySession {
-   
     pub fn new(
         id: Uuid,
         teacher_id: Uuid,
         ocurred_at: DateTime<Utc>,
-        
+        capture_mode: CaptureMode,
     ) -> Self {
         Self {
             id,
             teacher_id,
             state: SessionState::Started,
+            capture_mode,
             started_at: DateTime::<Utc>::MIN_UTC,
             ended_at: None,
             total_duration_seconds: None,
@@ -56,47 +56,30 @@ impl ActivitySession {
         }
     }
 
-    pub fn apply(
-        &mut self,
-        event: ActivityEvent,
-    ) -> Result<(), ActivityDomainError> {
+    pub fn apply(&mut self, event: ActivityEvent) -> Result<(), ActivityDomainError> {
         let occurred_at = event.occurred_at();
         let payload = event.payload;
-        
-        match payload {
-            ActivityEventPayload::SessionStarted => {
-                self.apply_session_started(occurred_at)
-            }
 
-            ActivityEventPayload::SessionPaused => {
-                self.apply_session_paused(occurred_at)
-            }
+        match payload {
+            ActivityEventPayload::SessionStarted { .. } => self.apply_session_started(occurred_at),
+
+            ActivityEventPayload::SessionPaused => self.apply_session_paused(occurred_at),
 
             ActivityEventPayload::SessionResumed {
                 segment_id,
                 activity_definition_id,
-            } => {
-                self.apply_session_resumed(
-                    occurred_at,
-                    Some(segment_id),
-                    activity_definition_id,
-                )
-            }
+            } => self.apply_session_resumed(occurred_at, Some(segment_id), activity_definition_id),
 
-            ActivityEventPayload::SessionCompleted => {
-                self.apply_session_completed(occurred_at)
+            ActivityEventPayload::SessionCompleted => self.apply_session_completed(occurred_at),
+
+            ActivityEventPayload::SessionCancelled { .. } => {
+                self.apply_session_cancelled(occurred_at)
             }
 
             ActivityEventPayload::ActivityStarted {
                 segment_id,
                 activity_definition_id,
-            } => {
-                self.apply_activity_started(
-                    occurred_at,
-                    segment_id,
-                    activity_definition_id,
-                )
-            }
+            } => self.apply_activity_started(occurred_at, segment_id, activity_definition_id),
 
             ActivityEventPayload::ActivityEdited {
                 segment_id,
@@ -104,50 +87,34 @@ impl ActivitySession {
                 started_at,
                 ended_at,
                 notes,
-            } => {
-                self.apply_activity_edited(
-                    occurred_at,
-                    segment_id,
-                    activity_definition_id,
-                    started_at,
-                    ended_at,
-                    notes,
-                )
-            }
-
-            ActivityEventPayload::ActivityDeleted {
+            } => self.apply_activity_edited(
+                occurred_at,
                 segment_id,
-            } => {
-                self.apply_activity_deleted(
-                    occurred_at,
-                    segment_id,
-                )
+                activity_definition_id,
+                started_at,
+                ended_at,
+                notes,
+            ),
+
+            ActivityEventPayload::ActivityDeleted { segment_id } => {
+                self.apply_activity_deleted(occurred_at, segment_id)
             }
 
             ActivityEventPayload::SessionEdited {
                 started_at,
                 ended_at,
-            } => {
-                self.apply_session_edited(
-                    occurred_at,
-                    started_at,
-                    ended_at,
-                )
-            }
+            } => self.apply_session_edited(occurred_at, started_at, ended_at),
         }
     }
     //para validar la transición y actualizar el agregado.
-    
+
     fn apply_session_started(
         &mut self,
         occurred_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
         if self.version > 0 {
-
             return Err(ActivityDomainError::InvalidStateTransition);
-
         }
-
 
         self.state = SessionState::Started;
 
@@ -184,7 +151,6 @@ impl ActivitySession {
         segment_id: Option<Uuid>,
         activity_definition_id: Option<Uuid>,
     ) -> Result<(), ActivityDomainError> {
-        
         self.state = self.state.resume()?;
 
         let activity_definition_id = match activity_definition_id {
@@ -197,13 +163,11 @@ impl ActivitySession {
                 .ok_or(ActivityDomainError::NoPreviousActivity)?,
         };
 
-        self.segments.push(
-            ActivitySegment::new(
-                segment_id.expect("reason"),
-                activity_definition_id,
-                occurred_at,
-            ),
-        );
+        self.segments.push(ActivitySegment::new(
+            segment_id.expect("reason"),
+            activity_definition_id,
+            occurred_at,
+        ));
 
         self.validate_segment_overlaps()?;
 
@@ -215,17 +179,12 @@ impl ActivitySession {
     }
 
     fn apply_session_completed(
-
         &mut self,
 
         occurred_at: DateTime<Utc>,
-
     ) -> Result<(), ActivityDomainError> {
-
         if let Some(segment) = self.active_segment_mut() {
-
             segment.close(occurred_at)?;
-
         }
 
         self.state = self.state.complete()?;
@@ -239,9 +198,23 @@ impl ActivitySession {
         self.touch(occurred_at);
 
         Ok(())
-
     }
-    //activity_segment: Sino existe segmento activo 
+
+    fn apply_session_cancelled(
+        &mut self,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<(), ActivityDomainError> {
+        if let Some(segment) = self.active_segment_mut() {
+            segment.close(occurred_at)?;
+        }
+        self.state = self.state.cancel()?;
+        self.ended_at = Some(occurred_at);
+        self.recalculate_duration();
+        self.increment_version();
+        self.touch(occurred_at);
+        Ok(())
+    }
+    //activity_segment: Sino existe segmento activo
     //-> crear segmento. Si existe segmento activo
     //-> crear segmento actual
     //-> crear nuevo segmento
@@ -251,23 +224,21 @@ impl ActivitySession {
         &mut self,
         occurred_at: DateTime<Utc>,
         segment_id: Uuid,
-        activity_definition_id: Uuid
+        activity_definition_id: Uuid,
     ) -> Result<(), ActivityDomainError> {
         if !self.state.is_active() {
             return Err(ActivityDomainError::InvalidStateTransition);
         }
-        
+
         if let Some(segment) = self.active_segment_mut() {
             segment.close(occurred_at)?;
         }
 
-        self.segments.push(
-            ActivitySegment::new(
-                segment_id,
-                activity_definition_id,
-                occurred_at,
-            ),
-        );
+        self.segments.push(ActivitySegment::new(
+            segment_id,
+            activity_definition_id,
+            occurred_at,
+        ));
 
         self.validate_segment_overlaps()?;
 
@@ -302,7 +273,6 @@ impl ActivitySession {
         };
 
         for segment in &self.segments {
-
             if segment.id == segment_id {
                 continue;
             }
@@ -324,9 +294,7 @@ impl ActivitySession {
                 notes,
                 occurred_at,
             )?;
-        }
-        else {
-
+        } else {
             self.segments.push(candidate);
         }
 
@@ -349,14 +317,14 @@ impl ActivitySession {
             .iter()
             .position(|segment| segment.id == segment_id)
             .ok_or(ActivityDomainError::SegmentNotFound)?;
-        
+
         self.segments.remove(index);
 
         self.recalculate_duration();
 
         self.increment_version();
 
-        self.touch(occurred_at);            
+        self.touch(occurred_at);
         Ok(())
     }
 
@@ -366,7 +334,6 @@ impl ActivitySession {
         started_at: DateTime<Utc>,
         ended_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
-
         self.validate_session_range(started_at, ended_at)?;
 
         self.started_at = started_at;
@@ -385,6 +352,7 @@ impl ActivitySession {
         id: Uuid,
         teacher_id: Uuid,
         state: SessionState,
+        capture_mode: CaptureMode,
         started_at: DateTime<Utc>,
         ended_at: Option<DateTime<Utc>>,
         total_duration_seconds: Option<i64>,
@@ -393,11 +361,11 @@ impl ActivitySession {
         updated_at: DateTime<Utc>,
         segments: Vec<ActivitySegment>,
     ) -> Self {
-
         Self {
             id,
             teacher_id,
             state,
+            capture_mode,
             started_at,
             ended_at,
             total_duration_seconds,
@@ -408,32 +376,24 @@ impl ActivitySession {
         }
     }
 
-
     //helpers
     //1.1
     fn active_segment_mut(&mut self) -> Option<&mut ActivitySegment> {
-        self.segments
-            .iter_mut()
-            .find(|segment| segment.is_open())
+        self.segments.iter_mut().find(|segment| segment.is_open())
     }
-        //1.2versión de solo lectura
+    //1.2versión de solo lectura
     fn active_segment(&self) -> Option<&ActivitySegment> {
-        self.segments
-            .iter()
-            .find(|segment| segment.is_open())
+        self.segments.iter().find(|segment| segment.is_open())
     }
     //2actualizar la sesión
-    fn touch(
-        &mut self,
-        timestamp: DateTime<Utc>,
-    ) {
+    fn touch(&mut self, timestamp: DateTime<Utc>) {
         self.updated_at = timestamp;
     }
     //3para agregar, editar, eliminar se aumenta versión
-    fn increment_version(&mut self){
+    fn increment_version(&mut self) {
         self.version += 1;
     }
-        //4Devuelve Option<i64> con el Some
+    //4Devuelve Option<i64> con el Some
     fn recalculate_duration(&mut self) {
         self.total_duration_seconds = Some(
             self.segments
@@ -443,14 +403,10 @@ impl ActivitySession {
         );
     }
 
-        //5Una de las reglas principales del dominio
-    fn validate_segment_overlaps(
-        &self,
-    ) -> Result<(), ActivityDomainError> {
-
+    //5Una de las reglas principales del dominio
+    fn validate_segment_overlaps(&self) -> Result<(), ActivityDomainError> {
         for (i, current) in self.segments.iter().enumerate() {
             for other in self.segments.iter().skip(i + 1) {
-
                 if current.overlaps(other) {
                     return Err(ActivityDomainError::SegmentOverlap);
                 }
@@ -460,20 +416,18 @@ impl ActivitySession {
         Ok(())
     }
     //1,2,4,5 se llaman despues de crear, editar, reabrir un segmento para mantener invariante el agregado
-    
+
     //Todos los segmentos deben quedar al interior de la sesión
     fn validate_session_range(
         &self,
         started_at: DateTime<Utc>,
         ended_at: DateTime<Utc>,
     ) -> Result<(), ActivityDomainError> {
-
         if started_at >= ended_at {
             return Err(ActivityDomainError::InvalidSessionRange);
         }
 
         for segment in &self.segments {
-
             if segment.started_at < started_at {
                 return Err(ActivityDomainError::InvalidSessionRange);
             }

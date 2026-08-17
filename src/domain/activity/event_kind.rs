@@ -4,11 +4,12 @@ pub enum ActivityEventKind {
     SessionPaused,
     SessionResumed,
     SessionCompleted,
+    SessionCancelled,
 
     ActivitySelected,
     ActivityEdited,
     ActivityDeleted,
     ActivityStarted,
-    
+
     SessionEdited,
 }

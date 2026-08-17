@@ -10,6 +10,7 @@ pub struct ActivitySessionRow {
     pub id: Uuid,
     pub teacher_id: Uuid,
     pub state: String,
+    pub capture_mode: String,
     pub started_at: DateTime<Utc>,
     pub ended_at: Option<DateTime<Utc>>,
     pub total_duration_seconds: Option<i64>,

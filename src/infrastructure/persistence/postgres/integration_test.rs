@@ -10,6 +10,7 @@ use crate::{
     },
     domain::activity::{
         activity_event::{ActivityEvent, ActivityEventMetadata, ActivityEventPayload},
+        capture_mode::CaptureMode,
         session_state::SessionState,
     },
     infrastructure::persistence::postgres::{
@@ -97,7 +98,9 @@ async fn process_activity_events_commits_session_segment_and_events() {
                 &device_id,
                 1,
                 started_at,
-                ActivityEventPayload::SessionStarted,
+                ActivityEventPayload::SessionStarted {
+                    capture_mode: CaptureMode::Live,
+                },
             ),
             event(
                 Uuid::new_v4(),
@@ -218,7 +221,9 @@ async fn process_activity_events_rolls_back_session_when_event_insert_fails() {
             &device_id,
             1,
             occurred_at + Duration::seconds(1),
-            ActivityEventPayload::SessionStarted,
+            ActivityEventPayload::SessionStarted {
+                capture_mode: CaptureMode::Live,
+            },
         )],
     };
 
@@ -256,7 +261,9 @@ async fn process_activity_events_persists_open_session_with_null_duration() {
             &device_id,
             1,
             started_at,
-            ActivityEventPayload::SessionStarted,
+            ActivityEventPayload::SessionStarted {
+                capture_mode: CaptureMode::Live,
+            },
         )],
     };
 
@@ -312,7 +319,9 @@ async fn process_activity_events_ignores_an_existing_event_id() {
             &device_id,
             1,
             started_at,
-            ActivityEventPayload::SessionStarted,
+            ActivityEventPayload::SessionStarted {
+                capture_mode: CaptureMode::Live,
+            },
         )],
     };
 
@@ -329,7 +338,9 @@ async fn process_activity_events_ignores_an_existing_event_id() {
             &device_id,
             1,
             started_at,
-            ActivityEventPayload::SessionStarted,
+            ActivityEventPayload::SessionStarted {
+                capture_mode: CaptureMode::Live,
+            },
         )],
     };
 
@@ -399,7 +410,9 @@ async fn activity_session_repository_rehydrates_session_and_segments() {
                 &device_id,
                 1,
                 started_at,
-                ActivityEventPayload::SessionStarted,
+                ActivityEventPayload::SessionStarted {
+                    capture_mode: CaptureMode::Live,
+                },
             ),
             event(
                 Uuid::new_v4(),
@@ -495,7 +508,9 @@ async fn second_batch_updates_session_segment_and_preserves_event_history() {
                     &device_id,
                     1,
                     started_at,
-                    ActivityEventPayload::SessionStarted,
+                    ActivityEventPayload::SessionStarted {
+                        capture_mode: CaptureMode::Live,
+                    },
                 ),
                 event(
                     Uuid::new_v4(),
@@ -567,6 +582,108 @@ async fn second_batch_updates_session_segment_and_preserves_event_history() {
     delete_session(&pool, session_id).await;
     sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
         .bind(activity_definition_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn retrospective_session_can_be_cancelled_and_preserves_reason() {
+    let pool = test_pool().await;
+    let service = PersistenceService::new(pool.clone());
+    let teacher_id = Uuid::new_v4();
+    let session_id = Uuid::new_v4();
+    let segment_id = Uuid::new_v4();
+    let definition_id = Uuid::new_v4();
+    let started_at = Utc::now() - Duration::days(1);
+    let activity_started_at = started_at + Duration::minutes(5);
+    let cancelled_at = started_at + Duration::minutes(25);
+    let device_id = format!("cancelled-session-{}", Uuid::new_v4());
+
+    sqlx::query("INSERT INTO activity_definitions (id, code, name) VALUES ($1, $2, $3)")
+        .bind(definition_id)
+        .bind(format!("CANCELLED_{}", Uuid::new_v4().simple()).to_uppercase())
+        .bind("Cancelled session activity")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    service
+        .process_activity_events(ProcessActivityEventsRequest {
+            teacher_id,
+            events: vec![
+                event(
+                    Uuid::new_v4(),
+                    session_id,
+                    &device_id,
+                    1,
+                    started_at,
+                    ActivityEventPayload::SessionStarted {
+                        capture_mode: CaptureMode::Retrospective,
+                    },
+                ),
+                event(
+                    Uuid::new_v4(),
+                    session_id,
+                    &device_id,
+                    2,
+                    activity_started_at,
+                    ActivityEventPayload::ActivityStarted {
+                        segment_id,
+                        activity_definition_id: definition_id,
+                    },
+                ),
+                event(
+                    Uuid::new_v4(),
+                    session_id,
+                    &device_id,
+                    3,
+                    cancelled_at,
+                    ActivityEventPayload::SessionCancelled {
+                        reason: Some("Test session".to_string()),
+                    },
+                ),
+            ],
+        })
+        .await
+        .unwrap();
+
+    let stored: (String, String, Option<chrono::DateTime<Utc>>, Option<i64>) = sqlx::query_as(
+        r#"
+        SELECT state, capture_mode, ended_at, total_duration_seconds
+        FROM activity_sessions
+        WHERE id = $1
+        "#,
+    )
+    .bind(session_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored.0, "Cancelled");
+    assert_eq!(stored.1, "RETROSPECTIVE");
+    assert_eq!(stored.2, Some(cancelled_at));
+    assert_eq!(stored.3, Some(20 * 60));
+
+    let reason: String = sqlx::query_scalar(
+        r#"
+        SELECT payload_json ->> 'reason'
+        FROM activity_events
+        WHERE session_id = $1 AND event_type = 'SessionCancelled'
+        "#,
+    )
+    .bind(session_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reason, "Test session");
+
+    sqlx::query("DELETE FROM activity_sessions WHERE id = $1")
+        .bind(session_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
+        .bind(definition_id)
         .execute(&pool)
         .await
         .unwrap();

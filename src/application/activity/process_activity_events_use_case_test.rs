@@ -1,26 +1,23 @@
-use uuid::Uuid;
 use async_trait::async_trait;
-use chrono::{Utc, Duration};
+use chrono::{Duration, Utc};
 use tokio;
+use uuid::Uuid;
 
-use crate::application::activity::{
-{
-    process_activity_events_use_case::ProcessActivityEventsUseCase,
-    process_activity_events_request::ProcessActivityEventsRequest,
-},
-    errors::ApplicationError,
-};
 use crate::application::activity::tests::{
-    in_memory_activity_session_repository::InMemoryActivitySessionRepository,
     in_memory_activity_event_repository::InMemoryActivityEventRepository,
+    in_memory_activity_session_repository::InMemoryActivitySessionRepository,
+};
+use crate::application::activity::{
+    errors::ApplicationError,
+    {
+        process_activity_events_request::ProcessActivityEventsRequest,
+        process_activity_events_use_case::ProcessActivityEventsUseCase,
+    },
 };
 
 use crate::domain::activity::{
-    activity_event::{
-        ActivityEvent,
-        ActivityEventMetadata,
-        ActivityEventPayload,
-    },
+    activity_event::{ActivityEvent, ActivityEventMetadata, ActivityEventPayload},
+    capture_mode::CaptureMode,
     session_state::SessionState,
 };
 
@@ -41,9 +38,7 @@ fn activity_started_event(
     }
 }
 
-fn metadata(
-    occurred_at: chrono::DateTime<Utc>,
-) -> ActivityEventMetadata {
+fn metadata(occurred_at: chrono::DateTime<Utc>) -> ActivityEventMetadata {
     ActivityEventMetadata {
         id: Uuid::new_v4(),
         device_id: "device-1".to_string(),
@@ -74,21 +69,17 @@ fn activity_edited_event(
     }
 }
 
-fn session_started_event(
-    session_id: Uuid,
-    occurred_at: chrono::DateTime<Utc>,
-) -> ActivityEvent {
+fn session_started_event(session_id: Uuid, occurred_at: chrono::DateTime<Utc>) -> ActivityEvent {
     ActivityEvent {
         session_id,
         metadata: metadata(occurred_at),
-        payload: ActivityEventPayload::SessionStarted,
+        payload: ActivityEventPayload::SessionStarted {
+            capture_mode: CaptureMode::Live,
+        },
     }
 }
 
-fn session_completed_event(
-    session_id: Uuid,
-    occurred_at: chrono::DateTime<Utc>,
-) -> ActivityEvent {
+fn session_completed_event(session_id: Uuid, occurred_at: chrono::DateTime<Utc>) -> ActivityEvent {
     ActivityEvent {
         session_id,
         metadata: metadata(occurred_at),
@@ -99,93 +90,62 @@ fn session_completed_event(
 /*End Helpers */
 #[tokio::test]
 async fn execute_returns_error_when_batch_is_empty() {
-    let mut session_repository =
-    InMemoryActivitySessionRepository::new();
+    let mut session_repository = InMemoryActivitySessionRepository::new();
 
-    let mut event_repository =
-        InMemoryActivityEventRepository::new();
+    let mut event_repository = InMemoryActivityEventRepository::new();
 
     let mut use_case =
-        ProcessActivityEventsUseCase::new(
-            &mut session_repository,
-            &mut event_repository,
-        );
+        ProcessActivityEventsUseCase::new(&mut session_repository, &mut event_repository);
 
-    let request =
-        ProcessActivityEventsRequest {
-            teacher_id: Uuid::new_v4(),
-            events: Vec::new(),
-        };
+    let request = ProcessActivityEventsRequest {
+        teacher_id: Uuid::new_v4(),
+        events: Vec::new(),
+    };
 
-    let result =
-        use_case.execute(request).await;
+    let result = use_case.execute(request).await;
 
     assert!(result.is_err());
 
-    assert_eq!(
-        result.unwrap_err(),
-        ApplicationError::EmptyBatch,
-    );
+    assert_eq!(result.unwrap_err(), ApplicationError::EmptyBatch,);
 }
 
 #[tokio::test]
 async fn execute_returns_error_when_first_event_is_not_session_started() {
-
     let teacher_id = Uuid::new_v4();
     let session_id = Uuid::new_v4();
     let activity_definition_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let occurred_at = Utc::now();
 
-    let event = activity_started_event(
-        session_id,
-        occurred_at,
-        segment_id,
-        activity_definition_id,
-    );
+    let event = activity_started_event(session_id, occurred_at, segment_id, activity_definition_id);
 
     let request = ProcessActivityEventsRequest {
         teacher_id,
         events: vec![event],
     };
 
-    let mut session_repository =
-        InMemoryActivitySessionRepository::new();
+    let mut session_repository = InMemoryActivitySessionRepository::new();
 
-    let mut event_repository =
-        InMemoryActivityEventRepository::new();
+    let mut event_repository = InMemoryActivityEventRepository::new();
 
     let mut use_case =
-        ProcessActivityEventsUseCase::new(
-            &mut session_repository,
-            &mut event_repository,
-        );
-
+        ProcessActivityEventsUseCase::new(&mut session_repository, &mut event_repository);
 
     let result = use_case.execute(request).await;
 
     assert!(result.is_err());
 
-    assert_eq!(
-        result.unwrap_err(),
-        ApplicationError::SessionNotFound,
-    );
+    assert_eq!(result.unwrap_err(), ApplicationError::SessionNotFound,);
 }
 
 #[tokio::test]
 async fn execute_fails_entire_batch_when_one_event_is_invalid() {
+    let mut session_repository = InMemoryActivitySessionRepository::new();
 
-    let mut session_repository =
-        InMemoryActivitySessionRepository::new();
-
-    let mut event_repository =
-        InMemoryActivityEventRepository::new();
+    let mut event_repository = InMemoryActivityEventRepository::new();
 
     let mut use_case =
-        ProcessActivityEventsUseCase::new(
-            &mut session_repository,
-            &mut event_repository,
-        );
+        ProcessActivityEventsUseCase::new(&mut session_repository, &mut event_repository);
 
     let teacher_id = Uuid::new_v4();
 
@@ -195,60 +155,42 @@ async fn execute_fails_entire_batch_when_one_event_is_invalid() {
 
     let missing_segment_id = Uuid::new_v4();
 
-    let started_at =
-        Utc::now();
+    let started_at = Utc::now();
 
-    let activity_started_at =
-        started_at + Duration::minutes(5);
+    let activity_started_at = started_at + Duration::minutes(5);
 
-    let edited_at =
-        started_at + Duration::minutes(10);
+    let edited_at = started_at + Duration::minutes(10);
 
-    let request =
-        ProcessActivityEventsRequest {
+    let request = ProcessActivityEventsRequest {
+        teacher_id,
 
-            teacher_id,
+        events: vec![
+            session_started_event(session_id, started_at),
+            activity_started_event(
+                session_id,
+                activity_started_at,
+                Uuid::new_v4(),
+                activity_definition_id,
+            ),
+            activity_edited_event(
+                session_id,
+                edited_at,
+                missing_segment_id,
+                activity_definition_id,
+                activity_started_at,
+                edited_at,
+                None,
+            ),
+        ],
+    };
 
-            events: vec![
-
-                session_started_event(
-                    session_id,
-                    started_at,
-                ),
-
-                activity_started_event(
-                    session_id,
-                    activity_started_at,
-                    Uuid::new_v4(),
-                    activity_definition_id,
-                ),
-
-                activity_edited_event(
-                    session_id,
-                    edited_at,
-                    missing_segment_id,
-                    activity_definition_id,
-                    activity_started_at,
-                    edited_at,
-                    None,
-                ),
-            ],
-        };
-
-    let result =
-        use_case.execute(request).await;
+    let result = use_case.execute(request).await;
 
     assert!(result.is_err());
 
-    assert_eq!(
-        session_repository.len(),
-        0,
-    );
+    assert_eq!(session_repository.len(), 0,);
 
-    assert_eq!(
-        event_repository.len(),
-        0,
-    );
+    assert_eq!(event_repository.len(), 0,);
 }
 
 #[tokio::test]
@@ -258,83 +200,37 @@ async fn execute_processes_multiple_sessions_in_same_batch() {
     let session_b = Uuid::new_v4();
     let base = Utc::now();
 
-    let mut session_repository =
-        InMemoryActivitySessionRepository::new();
+    let mut session_repository = InMemoryActivitySessionRepository::new();
 
-    let mut event_repository =
-        InMemoryActivityEventRepository::new();
+    let mut event_repository = InMemoryActivityEventRepository::new();
 
     let mut use_case =
-        ProcessActivityEventsUseCase::new(
-            &mut session_repository,
-            &mut event_repository,
-        );
+        ProcessActivityEventsUseCase::new(&mut session_repository, &mut event_repository);
 
     let request = ProcessActivityEventsRequest {
         teacher_id,
         events: vec![
-
-            session_started_event(
-                session_a,
-                base,
-            ),
-
-            session_started_event(
-                session_b,
-                base + Duration::minutes(5),
-            ),
-
-            session_completed_event(
-                session_a,
-                base + Duration::minutes(10),
-            ),
-
-            session_completed_event(
-                session_b,
-                base + Duration::minutes(20),
-            ),
+            session_started_event(session_a, base),
+            session_started_event(session_b, base + Duration::minutes(5)),
+            session_completed_event(session_a, base + Duration::minutes(10)),
+            session_completed_event(session_b, base + Duration::minutes(20)),
         ],
     };
 
-    let response =
-        use_case
-            .execute(request)
-            .await
-            .unwrap();
-    assert_eq!(
-        response.accepted.len(),
-        4,
-    );
+    let response = use_case.execute(request).await.unwrap();
+    assert_eq!(response.accepted.len(), 4,);
     assert!(response.ignored.is_empty());
     assert!(response.rejected.is_empty());
-    assert_eq!(
-        session_repository.len(),
-        2,
-    );
-    assert_eq!(
-        event_repository.len(),
-        4,
-    );
+    assert_eq!(session_repository.len(), 2,);
+    assert_eq!(event_repository.len(), 4,);
 
     //validar sesión A
-    let session =
-        session_repository
-            .get(session_a)
-            .unwrap();
+    let session = session_repository.get(session_a).unwrap();
 
-    assert_eq!(
-        session.state,
-        SessionState::Completed,
-    );
+    assert_eq!(session.state, SessionState::Completed,);
 
     //validar sesión B
-    let session =
-        session_repository
-            .get(session_b)
-            .unwrap();
+    let session = session_repository.get(session_b).unwrap();
 
-    assert_eq!(
-        session.state,
-        SessionState::Completed,
-    );
+    assert_eq!(session.state, SessionState::Completed,);
 }

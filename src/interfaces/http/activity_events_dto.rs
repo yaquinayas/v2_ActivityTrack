@@ -10,6 +10,7 @@ use crate::{
     domain::activity::activity_event::{
         ActivityEvent, ActivityEventMetadata, ActivityEventPayload,
     },
+    domain::activity::capture_mode::CaptureMode,
 };
 
 #[derive(Debug, Deserialize)]
@@ -32,13 +33,19 @@ pub struct ActivityEventDto {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "event_type")]
 pub enum ActivityEventPayloadDto {
-    SessionStarted,
+    SessionStarted {
+        #[serde(default)]
+        capture_mode: CaptureModeDto,
+    },
     SessionPaused,
     SessionResumed {
         segment_id: Uuid,
         activity_definition_id: Option<Uuid>,
     },
     SessionCompleted,
+    SessionCancelled {
+        reason: Option<String>,
+    },
     ActivityStarted {
         segment_id: Uuid,
         activity_definition_id: Uuid,
@@ -57,6 +64,14 @@ pub enum ActivityEventPayloadDto {
         started_at: DateTime<Utc>,
         ended_at: DateTime<Utc>,
     },
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CaptureModeDto {
+    #[default]
+    Live,
+    Retrospective,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,7 +114,12 @@ impl From<ActivityEventDto> for ActivityEvent {
 impl From<ActivityEventPayloadDto> for ActivityEventPayload {
     fn from(dto: ActivityEventPayloadDto) -> Self {
         match dto {
-            ActivityEventPayloadDto::SessionStarted => Self::SessionStarted,
+            ActivityEventPayloadDto::SessionStarted { capture_mode } => Self::SessionStarted {
+                capture_mode: match capture_mode {
+                    CaptureModeDto::Live => CaptureMode::Live,
+                    CaptureModeDto::Retrospective => CaptureMode::Retrospective,
+                },
+            },
             ActivityEventPayloadDto::SessionPaused => Self::SessionPaused,
             ActivityEventPayloadDto::SessionResumed {
                 segment_id,
@@ -109,6 +129,9 @@ impl From<ActivityEventPayloadDto> for ActivityEventPayload {
                 activity_definition_id,
             },
             ActivityEventPayloadDto::SessionCompleted => Self::SessionCompleted,
+            ActivityEventPayloadDto::SessionCancelled { reason } => {
+                Self::SessionCancelled { reason }
+            }
             ActivityEventPayloadDto::ActivityStarted {
                 segment_id,
                 activity_definition_id,

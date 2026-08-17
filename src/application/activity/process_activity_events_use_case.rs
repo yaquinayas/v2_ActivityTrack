@@ -1,21 +1,16 @@
 use uuid::Uuid;
 
 use crate::domain::activity::{
-    activity_event::{
-        ActivityEvent,
-        ActivityEventPayload,
-    },
+    activity_event::{ActivityEvent, ActivityEventPayload},
     activity_session::ActivitySession,
 };
 
 use super::{
     activity_event_repository::ActivityEventRepository,
-    activity_session_repository::ActivitySessionRepository,
-    errors::ApplicationError,
+    activity_session_repository::ActivitySessionRepository, errors::ApplicationError,
     process_activity_events_request::ProcessActivityEventsRequest,
     process_activity_events_response::ProcessActivityEventsResponse,
 };
-
 
 pub struct ProcessActivityEventsUseCase<
     'a,
@@ -29,9 +24,8 @@ pub struct ProcessActivityEventsUseCase<
     event_repository: &'a mut E,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PersistenceOperation{
+enum PersistenceOperation {
     Insert,
     Update,
 }
@@ -41,11 +35,7 @@ where
     S: ActivitySessionRepository,
     E: ActivityEventRepository,
 {
-
-    pub fn new(
-        session_repository: &'a mut S,
-        event_repository: &'a mut E,
-    ) -> Self {
+    pub fn new(session_repository: &'a mut S, event_repository: &'a mut E) -> Self {
         Self {
             session_repository,
             event_repository,
@@ -56,8 +46,7 @@ where
         &mut self,
         request: ProcessActivityEventsRequest,
     ) -> Result<ProcessActivityEventsResponse, ApplicationError> {
-        
-        if request.events.is_empty(){
+        if request.events.is_empty() {
             return Err(ApplicationError::EmptyBatch);
         }
 
@@ -66,7 +55,7 @@ where
         let mut events = request.events;
 
         Self::sort_events_in_place(&mut events);
-        
+
         let grouped_events = Self::group_events_by_session(events);
 
         let mut response = ProcessActivityEventsResponse {
@@ -75,24 +64,19 @@ where
             rejected: Vec::new(),
         };
 
-        for (_, session_events) in grouped_events{
+        for (_, session_events) in grouped_events {
+            let session_events = self
+                .filter_new_events(session_events, &mut response)
+                .await?;
 
-            let session_events = self.filter_new_events(
-                session_events,
-                &mut response,
-            ).await?;
-
-            if session_events.is_empty(){
+            if session_events.is_empty() {
                 continue;
             }
 
-            self.process_session_events(
-                teacher_id,
-                session_events,
-                &mut response,
-            ).await?;
+            self.process_session_events(teacher_id, session_events, &mut response)
+                .await?;
         }
-        
+
         Ok(response)
     }
 
@@ -100,30 +84,21 @@ where
         &mut self,
         teacher_id: Uuid,
         event: &ActivityEvent,
-    ) -> Result<(ActivitySession, PersistenceOperation), ApplicationError>{
-        
-        if let Some(session) = self
-            .session_repository
-            .find_by_id(event.session_id)
-            .await?
-        {
-            return Ok((
-                session,
-                PersistenceOperation::Update,
-            ));
+    ) -> Result<(ActivitySession, PersistenceOperation), ApplicationError> {
+        if let Some(session) = self.session_repository.find_by_id(event.session_id).await? {
+            return Ok((session, PersistenceOperation::Update));
         }
 
         match &event.payload {
-            ActivityEventPayload::SessionStarted => {
-                Ok((
-                    ActivitySession::new(
-                            event.session_id,
-                            teacher_id,
-                            event.occurred_at(),
-                        ),
-                        PersistenceOperation::Insert,
-                    ))
-            }
+            ActivityEventPayload::SessionStarted { capture_mode } => Ok((
+                ActivitySession::new(
+                    event.session_id,
+                    teacher_id,
+                    event.occurred_at(),
+                    *capture_mode,
+                ),
+                PersistenceOperation::Insert,
+            )),
 
             _ => Err(ApplicationError::SessionNotFound),
         }
@@ -134,48 +109,35 @@ where
         operation: PersistenceOperation,
         session: &ActivitySession,
         events: &[ActivityEvent],
-    ) -> Result<(), ApplicationError>{
-        
+    ) -> Result<(), ApplicationError> {
         match operation {
-
             PersistenceOperation::Insert => {
-                self.session_repository
-                    .insert(session)
-                    .await?;
+                self.session_repository.insert(session).await?;
             }
 
             PersistenceOperation::Update => {
-                self.session_repository
-                    .update(session)
-                    .await?;
+                self.session_repository.update(session).await?;
             }
         }
 
         for event in events {
-            self.event_repository
-                .save(event).await?;
+            self.event_repository.save(event).await?;
         }
 
         Ok(())
     }
 
-    fn group_events_by_session(
-        events: Vec<ActivityEvent>,
-    ) -> Vec<(Uuid, Vec<ActivityEvent>)>{
+    fn group_events_by_session(events: Vec<ActivityEvent>) -> Vec<(Uuid, Vec<ActivityEvent>)> {
         let mut groups: Vec<(Uuid, Vec<ActivityEvent>)> = Vec::new();
 
         for event in events {
-
             if let Some((_, session_events)) = groups
                 .iter_mut()
                 .find(|(session_id, _)| *session_id == event.session_id)
             {
                 session_events.push(event);
             } else {
-                groups.push((
-                    event.session_id,
-                    vec![event],
-                ));
+                groups.push((event.session_id, vec![event]));
             }
         }
 
@@ -187,34 +149,20 @@ where
         teacher_id: Uuid,
         events: Vec<ActivityEvent>,
         response: &mut ProcessActivityEventsResponse,
-    ) -> Result<(), ApplicationError>{
+    ) -> Result<(), ApplicationError> {
         //cargar sesión
-        let first_event = events
-            .first()
-            .ok_or(ApplicationError::EmptyBatch)?;
+        let first_event = events.first().ok_or(ApplicationError::EmptyBatch)?;
 
-        let (mut session, operation) =
-            self.load_or_create_session(
-                teacher_id,
-                first_event,
-            ).await?;
+        let (mut session, operation) = self.load_or_create_session(teacher_id, first_event).await?;
         //aplicar todos los eventos
         for event in &events {
-            session.apply(
-                event.clone(),
-            )?;
+            session.apply(event.clone())?;
         }
         //persistir sesión
-        self.persist(
-            operation,
-            &session,
-            &events,
-        ).await?;
-        
+        self.persist(operation, &session, &events).await?;
+
         for event in &events {
-            response.accepted.push(
-                event.metadata.id,
-            )
+            response.accepted.push(event.metadata.id)
         }
         Ok(())
     }
@@ -224,14 +172,11 @@ where
         events: Vec<ActivityEvent>,
         response: &mut ProcessActivityEventsResponse,
     ) -> Result<Vec<ActivityEvent>, ApplicationError> {
-
         let mut new_events = Vec::new();
 
         for event in events {
             if self.event_repository.exists(event.metadata.id).await? {
-                response.ignored.push(
-                    event.metadata.id,
-                );
+                response.ignored.push(event.metadata.id);
                 continue;
             }
             new_events.push(event);
@@ -240,65 +185,51 @@ where
         Ok(new_events)
     }
 
+    /* Process_event  Responsabilidad capa de aplicación:
+    1. Obtiene el agregado.
+    2. Delega la lógica de negocio al dominio (apply()).
+    3. Persiste el resultado.
+    4. Construye la respuesta.
 
-/* Process_event  Responsabilidad capa de aplicación:
-1. Obtiene el agregado.
-2. Delega la lógica de negocio al dominio (apply()).
-3. Persiste el resultado.
-4. Construye la respuesta.
+    No usado. Paso a procesar lotes de eventos
+        fn process_event(
+            &self,
+            teacher_id: Uuid,
+            event: ActivityEvent,
+            response: &mut ProcessActivityeventsResponse,
+        )->Result<(), ApplicationError>{
 
-No usado. Paso a procesar lotes de eventos
-    fn process_event(
-        &self,
-        teacher_id: Uuid,
-        event: ActivityEvent,
-        response: &mut ProcessActivityeventsResponse,
-    )->Result<(), ApplicationError>{
-        
-        let (mut session, operation) = 
-            self.load_or_create_session(
-                teacher_id,
+            let (mut session, operation) =
+                self.load_or_create_session(
+                    teacher_id,
+                    &event,
+                )?;
+
+            session.apply(event.clone())?;
+
+            self.persist(
+                operation,
+                &session,
                 &event,
             )?;
 
-        session.apply(event.clone())?;
+            response
+                .accepted
+                .push(event.metadata.id);
 
-        self.persist(
-            operation,
-            &session,
-            &event,
-        )?;
+            Ok(())
+        }
+        */
 
-        response
-            .accepted
-            .push(event.metadata.id);
-
-        Ok(())
-    }
-    */
-
-    fn sort_events_in_place(
-        events: &mut Vec<ActivityEvent>,
-    ) {
+    fn sort_events_in_place(events: &mut Vec<ActivityEvent>) {
         events.sort_by(|a, b| {
             a.occurred_at()
                 .cmp(&b.occurred_at())
-                .then(
-                    a.metadata.sequence_number.cmp(
-                        &b.metadata.sequence_number,
-                    ),
-                )
+                .then(a.metadata.sequence_number.cmp(&b.metadata.sequence_number))
         });
     }
 
-    async fn should_process(
-        &self,
-        event: &ActivityEvent,
-    ) -> Result<bool, ApplicationError>{
-        Ok(
-            !self.event_repository
-            .exists(event.metadata.id)
-            .await?
-        )
+    async fn should_process(&self, event: &ActivityEvent) -> Result<bool, ApplicationError> {
+        Ok(!self.event_repository.exists(event.metadata.id).await?)
     }
 }

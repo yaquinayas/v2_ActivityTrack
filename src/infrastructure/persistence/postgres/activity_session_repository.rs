@@ -76,6 +76,7 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
                 id,
                 teacher_id,
                 state,
+                capture_mode,
                 started_at,
                 ended_at,
                 total_duration_seconds,
@@ -132,6 +133,7 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
                 id,
                 teacher_id,
                 state,
+                capture_mode,
                 started_at,
                 ended_at,
                 total_duration_seconds,
@@ -141,13 +143,14 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
             )
             VALUES
             (
-                $1,$2,$3,$4,$5,$6,$7,$8,$9
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
             )
             "#,
         )
         .bind(row.id)
         .bind(row.teacher_id)
         .bind(row.state)
+        .bind(row.capture_mode)
         .bind(row.started_at)
         .bind(row.ended_at)
         .bind(row.total_duration_seconds)
@@ -171,16 +174,18 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
             UPDATE activity_sessions
             SET
                 state = $2,
-                started_at = $3,
-                ended_at = $4,
-                total_duration_seconds = $5,
-                version = $6,
-                updated_at = $7
+                capture_mode = $3,
+                started_at = $4,
+                ended_at = $5,
+                total_duration_seconds = $6,
+                version = $7,
+                updated_at = $8
             WHERE id = $1
             "#,
         )
         .bind(row.id)
         .bind(row.state)
+        .bind(row.capture_mode)
         .bind(row.started_at)
         .bind(row.ended_at)
         .bind(row.total_duration_seconds)

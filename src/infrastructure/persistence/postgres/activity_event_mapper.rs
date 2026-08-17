@@ -1,19 +1,14 @@
 use chrono::Utc;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::{
     domain::activity::{
-        activity_event::{
-            ActivityEvent,
-            ActivityEventPayload,
-        },
+        activity_event::{ActivityEvent, ActivityEventPayload},
         event_kind::ActivityEventKind,
     },
     infrastructure::persistence::postgres::models::ActivityEventRow,
 };
-pub fn event_to_row(
-    event: &ActivityEvent,
-) -> ActivityEventRow {
+pub fn event_to_row(event: &ActivityEvent) -> ActivityEventRow {
     ActivityEventRow {
         id: event.metadata.id,
         session_id: event.session_id,
@@ -27,12 +22,10 @@ pub fn event_to_row(
     }
 }
 
-fn payload_to_json(
-    payload: &ActivityEventPayload,
-) -> Value {
+fn payload_to_json(payload: &ActivityEventPayload) -> Value {
     match payload {
-        ActivityEventPayload::SessionStarted => {
-            json!({})
+        ActivityEventPayload::SessionStarted { capture_mode } => {
+            json!({ "capture_mode": capture_mode.to_string() })
         }
 
         ActivityEventPayload::SessionPaused => {
@@ -51,6 +44,10 @@ fn payload_to_json(
 
         ActivityEventPayload::SessionCompleted => {
             json!({})
+        }
+
+        ActivityEventPayload::SessionCancelled { reason } => {
+            json!({ "reason": reason })
         }
 
         ActivityEventPayload::ActivityStarted {
@@ -79,9 +76,7 @@ fn payload_to_json(
             })
         }
 
-        ActivityEventPayload::ActivityDeleted {
-            segment_id,
-        } => {
+        ActivityEventPayload::ActivityDeleted { segment_id } => {
             json!({
                 "segment_id": segment_id,
             })
@@ -99,44 +94,26 @@ fn payload_to_json(
     }
 }
 
-fn event_kind_to_string(
-    kind: ActivityEventKind,
-) -> String {
+fn event_kind_to_string(kind: ActivityEventKind) -> String {
     match kind {
-        ActivityEventKind::SessionStarted => {
-            "SessionStarted".to_string()
-        }
+        ActivityEventKind::SessionStarted => "SessionStarted".to_string(),
 
-        ActivityEventKind::SessionPaused => {
-            "SessionPaused".to_string()
-        }
+        ActivityEventKind::SessionPaused => "SessionPaused".to_string(),
 
-        ActivityEventKind::SessionResumed => {
-            "SessionResumed".to_string()
-        }
+        ActivityEventKind::SessionResumed => "SessionResumed".to_string(),
 
-        ActivityEventKind::SessionCompleted => {
-            "SessionCompleted".to_string()
-        }
+        ActivityEventKind::SessionCompleted => "SessionCompleted".to_string(),
 
-        ActivityEventKind::ActivitySelected => {
-            "ActivitySelected".to_string()
-        }
+        ActivityEventKind::SessionCancelled => "SessionCancelled".to_string(),
 
-        ActivityEventKind::ActivityEdited => {
-            "ActivityEdited".to_string()
-        }
+        ActivityEventKind::ActivitySelected => "ActivitySelected".to_string(),
 
-        ActivityEventKind::ActivityDeleted => {
-            "ActivityDeleted".to_string()
-        }
+        ActivityEventKind::ActivityEdited => "ActivityEdited".to_string(),
 
-        ActivityEventKind::ActivityStarted => {
-            "ActivityStarted".to_string()
-        }
+        ActivityEventKind::ActivityDeleted => "ActivityDeleted".to_string(),
 
-        ActivityEventKind::SessionEdited => {
-            "SessionEdited".to_string()
-        }
+        ActivityEventKind::ActivityStarted => "ActivityStarted".to_string(),
+
+        ActivityEventKind::SessionEdited => "SessionEdited".to_string(),
     }
 }
