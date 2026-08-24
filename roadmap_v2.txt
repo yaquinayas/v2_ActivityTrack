@@ -1878,3 +1878,34 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
       pruebas antes de implementar.
     - Comenzar por academic_period_types, continuar con academic_periods, courses,
       groups y finalizar con teaching_contexts.
+
+24.2. Avance técnico del Sprint 1
+
+    ✅ Incremento 1 - academic_period_types
+        - ✅ DDL agregado a docs/database/schema.sql.
+        - ✅ Entidad de Domain implementada.
+        - ✅ Contrato de Application implementado.
+        - ✅ Repositorio PostgreSQL implementado.
+        - ✅ PersistenceService integrado.
+        - ✅ DTOs, validaciones, handlers y rutas HTTP implementados.
+        - ✅ Lectura teacher/admin y administración exclusiva de admin.
+        - ✅ Unicidad case-insensitive de code y name.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+
+    ✅ Incremento 2 - academic_periods
+        - ✅ DDL con foreign key a academic_period_types.
+        - ✅ Validación start_date <= end_date en HTTP y PostgreSQL.
+        - ✅ Entidad de Domain y contrato de Application.
+        - ✅ Repositorio PostgreSQL con validación de tipo activo.
+        - ✅ PersistenceService integrado.
+        - ✅ DTOs, handlers y rutas CRUD/status.
+        - ✅ Lectura teacher/admin y administración exclusiva de admin.
+        - ✅ Código único case-insensitive.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 89 aprobados, 0 fallidos.
+
+    ⬜ Incremento 3 - courses.
+    ⬜ Incremento 4 - groups.
+    ⬜ Incremento 5 - teaching_contexts.
+    ⬜ Incremento 6 - GET /users/me/teaching-contexts.

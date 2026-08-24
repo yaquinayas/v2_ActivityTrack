@@ -15,6 +15,15 @@ use crate::{
     application::auth::TokenValidator,
     infrastructure::persistence::postgres::persistence_service::PersistenceService,
     interfaces::http::{
+        academic_period_types_handler::{
+            create_academic_period_type, delete_academic_period_type, get_academic_period_type,
+            list_academic_period_types, set_academic_period_type_status,
+            update_academic_period_type,
+        },
+        academic_periods_handler::{
+            create_academic_period, delete_academic_period, get_academic_period,
+            list_academic_periods, set_academic_period_status, update_academic_period,
+        },
         activity_definitions_handler::{
             create_activity_definition, delete_activity_definition, get_activity_definition,
             list_activity_definitions, set_activity_definition_status, update_activity_definition,
@@ -87,6 +96,34 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
 
     Router::new()
         .route("/health", get(health))
+        .route(
+            "/academic-period-types",
+            get(list_academic_period_types).post(create_academic_period_type),
+        )
+        .route(
+            "/academic-period-types/{id}",
+            get(get_academic_period_type)
+                .put(update_academic_period_type)
+                .delete(delete_academic_period_type),
+        )
+        .route(
+            "/academic-period-types/{id}/status",
+            patch(set_academic_period_type_status),
+        )
+        .route(
+            "/academic-periods",
+            get(list_academic_periods).post(create_academic_period),
+        )
+        .route(
+            "/academic-periods/{id}",
+            get(get_academic_period)
+                .put(update_academic_period)
+                .delete(delete_academic_period),
+        )
+        .route(
+            "/academic-periods/{id}/status",
+            patch(set_academic_period_status),
+        )
         .route("/activity-events/batch", post(process_activity_events))
         .route(
             "/activity-definitions",

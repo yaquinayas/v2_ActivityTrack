@@ -2,6 +2,16 @@ use sqlx::{PgPool, Postgres, Transaction};
 use tokio::sync::Mutex;
 
 use crate::{
+    application::academic::{
+        academic_period_repository::{
+            AcademicPeriodQuery, AcademicPeriodRepository, CreateAcademicPeriod,
+            UpdateAcademicPeriod,
+        },
+        academic_period_type_repository::{
+            AcademicPeriodTypeQuery, AcademicPeriodTypeRepository, CreateAcademicPeriodType,
+            UpdateAcademicPeriodType,
+        },
+    },
     application::activity::{
         activity_definition_repository::{
             ActivityDefinitionQuery, ActivityDefinitionRepository, CreateActivityDefinition,
@@ -21,12 +31,18 @@ use crate::{
         ReviewActivitySuggestion, UpdateActivitySuggestion,
     },
     application::onboarding_repository::OnboardingRepository,
-    domain::activity::activity_definition::ActivityDefinition,
+    domain::{
+        academic::academic_period::AcademicPeriod,
+        academic::academic_period_type::AcademicPeriodType,
+        activity::activity_definition::ActivityDefinition,
+    },
     domain::{
         activity::repository_error::RepositoryError, activity_suggestion::ActivitySuggestion,
         onboarding::TeacherOnboarding,
     },
     infrastructure::persistence::postgres::{
+        academic_period_repository::SqlxAcademicPeriodRepository,
+        academic_period_type_repository::SqlxAcademicPeriodTypeRepository,
         activity_definition_repository::SqlxActivityDefinitionRepository,
         activity_event_repository::SqlxActivityEventRepository,
         activity_session_query_repository::SqlxActivitySessionQueryRepository,
@@ -106,6 +122,112 @@ impl PersistenceService {
     ) -> Result<Option<ActivitySessionDetail>, RepositoryError> {
         SqlxActivitySessionQueryRepository::new(self.pool.clone())
             .find_detail(session_id)
+            .await
+    }
+
+    pub async fn list_academic_period_types(
+        &self,
+        query: &AcademicPeriodTypeQuery,
+    ) -> Result<Vec<AcademicPeriodType>, RepositoryError> {
+        SqlxAcademicPeriodTypeRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_academic_period_type(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<Option<AcademicPeriodType>, RepositoryError> {
+        SqlxAcademicPeriodTypeRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn create_academic_period_type(
+        &self,
+        command: &CreateAcademicPeriodType,
+    ) -> Result<AcademicPeriodType, RepositoryError> {
+        SqlxAcademicPeriodTypeRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn update_academic_period_type(
+        &self,
+        id: uuid::Uuid,
+        command: &UpdateAcademicPeriodType,
+    ) -> Result<AcademicPeriodType, RepositoryError> {
+        SqlxAcademicPeriodTypeRepository::new(self.pool.clone())
+            .update(id, command)
+            .await
+    }
+
+    pub async fn set_academic_period_type_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<AcademicPeriodType, RepositoryError> {
+        SqlxAcademicPeriodTypeRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_academic_period_type(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
+        SqlxAcademicPeriodTypeRepository::new(self.pool.clone())
+            .delete(id)
+            .await
+    }
+
+    pub async fn list_academic_periods(
+        &self,
+        query: &AcademicPeriodQuery,
+    ) -> Result<Vec<AcademicPeriod>, RepositoryError> {
+        SqlxAcademicPeriodRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_academic_period(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<Option<AcademicPeriod>, RepositoryError> {
+        SqlxAcademicPeriodRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn create_academic_period(
+        &self,
+        command: &CreateAcademicPeriod,
+    ) -> Result<AcademicPeriod, RepositoryError> {
+        SqlxAcademicPeriodRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn update_academic_period(
+        &self,
+        id: uuid::Uuid,
+        command: &UpdateAcademicPeriod,
+    ) -> Result<AcademicPeriod, RepositoryError> {
+        SqlxAcademicPeriodRepository::new(self.pool.clone())
+            .update(id, command)
+            .await
+    }
+
+    pub async fn set_academic_period_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<AcademicPeriod, RepositoryError> {
+        SqlxAcademicPeriodRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_academic_period(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
+        SqlxAcademicPeriodRepository::new(self.pool.clone())
+            .delete(id)
             .await
     }
 

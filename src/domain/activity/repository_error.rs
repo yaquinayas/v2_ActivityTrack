@@ -11,6 +11,9 @@ pub enum RepositoryError {
     #[error("Entity is referenced by historical records.")]
     EntityInUse,
 
+    #[error("A related entity is inactive.")]
+    InactiveReference,
+
     #[error("Concurrency conflict.")]
     ConcurrencyConflict,
 

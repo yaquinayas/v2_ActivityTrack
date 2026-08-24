@@ -150,3 +150,53 @@ ADD COLUMN capture_mode VARCHAR(20) NOT NULL DEFAULT 'LIVE';
 ALTER TABLE activity_sessions
 ADD CONSTRAINT chk_activity_sessions_capture_mode
 CHECK (capture_mode IN ('LIVE', 'RETROSPECTIVE'));
+
+
+-- public.academic_period_types definition
+
+CREATE TABLE public.academic_period_types (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	code varchar(100) NOT NULL,
+	name varchar(255) NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT academic_period_types_pkey PRIMARY KEY (id)
+);
+
+CREATE UNIQUE INDEX uq_academic_period_types_code_ci
+    ON public.academic_period_types (LOWER(code));
+
+CREATE UNIQUE INDEX uq_academic_period_types_name_ci
+    ON public.academic_period_types (LOWER(name));
+
+CREATE INDEX idx_academic_period_types_active
+    ON public.academic_period_types (active);
+
+
+-- public.academic_periods definition
+
+CREATE TABLE public.academic_periods (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	code varchar(100) NOT NULL,
+	label varchar(255) NOT NULL,
+	academic_period_type_id uuid NOT NULL,
+	start_date date NOT NULL,
+	end_date date NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT academic_periods_pkey PRIMARY KEY (id),
+	CONSTRAINT chk_academic_periods_date_range CHECK (start_date <= end_date),
+	CONSTRAINT fk_academic_periods_type FOREIGN KEY (academic_period_type_id)
+		REFERENCES public.academic_period_types(id)
+);
+
+CREATE UNIQUE INDEX uq_academic_periods_code_ci
+    ON public.academic_periods (LOWER(code));
+
+CREATE INDEX idx_academic_periods_type
+    ON public.academic_periods (academic_period_type_id);
+
+CREATE INDEX idx_academic_periods_active_dates
+    ON public.academic_periods (active, start_date, end_date);

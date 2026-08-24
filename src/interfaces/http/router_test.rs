@@ -25,6 +25,261 @@ struct TestTokenValidator {
     user: AuthUser,
 }
 
+#[tokio::test]
+async fn academic_period_type_routes_apply_permissions_crud_and_active_filtering() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Could not connect to the PostgreSQL test database");
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let code = format!("HTTP_{unique}");
+
+    let forbidden = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/academic-period-types",
+            json!({ "code": code, "name": format!("Teacher {unique}") }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/academic-period-types",
+            json!({
+                "code": code.to_lowercase(),
+                "name": format!("HTTP period type {unique}")
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created_response.status(), StatusCode::CREATED);
+    let created = response_json(created_response).await;
+    let period_type_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["code"], code);
+    assert_eq!(created["active"], true);
+
+    let teacher_list = teacher_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/academic-period-types?active=false&search={unique}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(teacher_list.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(teacher_list).await.as_array().unwrap().len(),
+        1
+    );
+
+    let updated_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PUT",
+            &format!("/academic-period-types/{period_type_id}"),
+            json!({ "code": code, "name": format!("Updated {unique}") }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(updated_response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(updated_response).await["name"],
+        format!("Updated {unique}")
+    );
+
+    let status_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/academic-period-types/{period_type_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(status_response.status(), StatusCode::OK);
+    assert_eq!(response_json(status_response).await["active"], false);
+
+    let teacher_detail = teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/academic-period-types/{period_type_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(teacher_detail.status(), StatusCode::NOT_FOUND);
+
+    let admin_list = admin_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/academic-period-types?active=false&search={unique}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(admin_list.status(), StatusCode::OK);
+    assert_eq!(response_json(admin_list).await.as_array().unwrap().len(), 1);
+
+    let deleted = admin_router
+        .oneshot(
+            Request::delete(format!("/academic-period-types/{period_type_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn academic_period_routes_apply_permissions_validation_and_active_filtering() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Could not connect to the PostgreSQL test database");
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let period_type_id: Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO academic_period_types (code, name)
+        VALUES ($1, $2)
+        RETURNING id
+        "#,
+    )
+    .bind(format!("HTTP_PERIOD_TYPE_{unique}"))
+    .bind(format!("HTTP period type {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let code = format!("HTTP_PERIOD_{unique}");
+    let payload = json!({
+        "code": code.to_lowercase(),
+        "label": format!("Academic period {unique}"),
+        "academic_period_type_id": period_type_id,
+        "start_date": "2026-01-01",
+        "end_date": "2026-06-30"
+    });
+
+    let forbidden = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/academic-periods",
+            payload.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/academic-periods",
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created_response.status(), StatusCode::CREATED);
+    let created = response_json(created_response).await;
+    let period_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["code"], code);
+    assert_eq!(
+        created["academic_period_type_id"],
+        period_type_id.to_string()
+    );
+
+    let invalid_range = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/academic-periods",
+            json!({
+                "code": format!("INVALID_{unique}"),
+                "label": "Invalid range",
+                "academic_period_type_id": period_type_id,
+                "start_date": "2026-07-01",
+                "end_date": "2026-01-01"
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(invalid_range.status(), StatusCode::BAD_REQUEST);
+
+    let status_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/academic-periods/{period_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(status_response.status(), StatusCode::OK);
+
+    let teacher_detail = teacher_router
+        .oneshot(authenticated_get(&format!("/academic-periods/{period_id}")))
+        .await
+        .unwrap();
+    assert_eq!(teacher_detail.status(), StatusCode::NOT_FOUND);
+
+    let admin_list = admin_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/academic-periods?active=false&search={unique}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(admin_list.status(), StatusCode::OK);
+    assert_eq!(response_json(admin_list).await.as_array().unwrap().len(), 1);
+
+    let deleted = admin_router
+        .oneshot(
+            Request::delete(format!("/academic-periods/{period_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+    sqlx::query("DELETE FROM academic_period_types WHERE id = $1")
+        .bind(period_type_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
 impl TokenValidator for TestTokenValidator {
     fn validate(&self, token: &str) -> Result<AuthUser, AuthError> {
         if token == VALID_TOKEN {

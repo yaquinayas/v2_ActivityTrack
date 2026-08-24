@@ -1,3 +1,7 @@
+pub mod academic_period_types_dto;
+pub mod academic_period_types_handler;
+pub mod academic_periods_dto;
+pub mod academic_periods_handler;
 pub mod activity_definitions_dto;
 pub mod activity_definitions_handler;
 pub mod activity_events_dto;
@@ -11,6 +15,12 @@ pub mod http_error;
 pub mod onboarding_dto;
 pub mod onboarding_handler;
 pub mod router;
+
+#[cfg(test)]
+mod academic_period_types_dto_test;
+
+#[cfg(test)]
+mod academic_periods_dto_test;
 
 #[cfg(test)]
 mod activity_definitions_dto_test;
