@@ -276,3 +276,25 @@ CREATE INDEX idx_teaching_contexts_group
 
 CREATE INDEX idx_teaching_contexts_active
     ON public.teaching_contexts (active);
+
+-- public.pedagogical_models definition
+
+CREATE TABLE public.pedagogical_models (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	code varchar(100) NOT NULL,
+	name varchar(255) NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT pedagogical_models_pkey PRIMARY KEY (id)
+);
+
+CREATE UNIQUE INDEX uq_pedagogical_models_code_ci
+    ON public.pedagogical_models (LOWER(code));
+
+CREATE INDEX idx_pedagogical_models_active
+    ON public.pedagogical_models (active);
+
+INSERT INTO public.pedagogical_models (code, name)
+VALUES ('ADDIE', 'ADDIE')
+ON CONFLICT DO NOTHING;

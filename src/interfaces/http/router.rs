@@ -45,6 +45,10 @@ use crate::{
         },
         http_error::error_response,
         onboarding_handler::{get_my_onboarding, update_my_onboarding},
+        pedagogical_models_handler::{
+            create_pedagogical_model, delete_pedagogical_model, get_pedagogical_model,
+            list_pedagogical_models, set_pedagogical_model_status, update_pedagogical_model,
+        },
         teaching_contexts_handler::{
             create_teaching_context, delete_teaching_context, get_teaching_context,
             list_my_teaching_contexts, list_teaching_contexts, set_teaching_context_status,
@@ -162,6 +166,20 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
         .route(
             "/users/me/teaching-contexts",
             get(list_my_teaching_contexts),
+        )
+        .route(
+            "/pedagogical-models",
+            get(list_pedagogical_models).post(create_pedagogical_model),
+        )
+        .route(
+            "/pedagogical-models/{id}",
+            get(get_pedagogical_model)
+                .put(update_pedagogical_model)
+                .delete(delete_pedagogical_model),
+        )
+        .route(
+            "/pedagogical-models/{id}/status",
+            patch(set_pedagogical_model_status),
         )
         .route("/activity-events/batch", post(process_activity_events))
         .route(

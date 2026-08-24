@@ -13,6 +13,10 @@ use crate::{
         },
         course_repository::{CourseQuery, CourseRepository, CreateCourse, UpdateCourse},
         group_repository::{CreateGroup, GroupQuery, GroupRepository, UpdateGroup},
+        pedagogical_model_repository::{
+            CreatePedagogicalModel, PedagogicalModelQuery, PedagogicalModelRepository,
+            UpdatePedagogicalModel,
+        },
         teaching_context_repository::{
             CreateTeachingContext, CurrentTeachingContext, TeachingContextQuery,
             TeachingContextRepository,
@@ -40,7 +44,8 @@ use crate::{
     domain::{
         academic::academic_period::AcademicPeriod,
         academic::academic_period_type::AcademicPeriodType, academic::course::Course,
-        academic::group::Group, academic::teaching_context::TeachingContext,
+        academic::group::Group, academic::pedagogical_model::PedagogicalModel,
+        academic::teaching_context::TeachingContext,
         activity::activity_definition::ActivityDefinition,
     },
     domain::{
@@ -57,6 +62,7 @@ use crate::{
         activity_suggestion_repository::SqlxActivitySuggestionRepository,
         course_repository::SqlxCourseRepository, group_repository::SqlxGroupRepository,
         onboarding_repository::SqlxOnboardingRepository,
+        pedagogical_model_repository::SqlxPedagogicalModelRepository,
         teaching_context_repository::SqlxTeachingContextRepository,
     },
 };
@@ -324,6 +330,59 @@ impl PersistenceService {
 
     pub async fn delete_group(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
         SqlxGroupRepository::new(self.pool.clone()).delete(id).await
+    }
+
+    pub async fn list_pedagogical_models(
+        &self,
+        query: &PedagogicalModelQuery,
+    ) -> Result<Vec<PedagogicalModel>, RepositoryError> {
+        SqlxPedagogicalModelRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_pedagogical_model(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<Option<PedagogicalModel>, RepositoryError> {
+        SqlxPedagogicalModelRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn create_pedagogical_model(
+        &self,
+        command: &CreatePedagogicalModel,
+    ) -> Result<PedagogicalModel, RepositoryError> {
+        SqlxPedagogicalModelRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn update_pedagogical_model(
+        &self,
+        id: uuid::Uuid,
+        command: &UpdatePedagogicalModel,
+    ) -> Result<PedagogicalModel, RepositoryError> {
+        SqlxPedagogicalModelRepository::new(self.pool.clone())
+            .update(id, command)
+            .await
+    }
+
+    pub async fn set_pedagogical_model_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<PedagogicalModel, RepositoryError> {
+        SqlxPedagogicalModelRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_pedagogical_model(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
+        SqlxPedagogicalModelRepository::new(self.pool.clone())
+            .delete(id)
+            .await
     }
 
     pub async fn list_teaching_contexts(

@@ -11,6 +11,7 @@ pub mod course_repository;
 pub mod group_repository;
 pub mod models;
 pub mod onboarding_repository;
+pub mod pedagogical_model_repository;
 pub mod persistence_service;
 pub mod teaching_context_repository;
 
@@ -40,6 +41,8 @@ mod activity_suggestion_repository_test;
 
 #[cfg(test)]
 mod onboarding_repository_test;
+#[cfg(test)]
+mod pedagogical_model_repository_test;
 
 #[cfg(test)]
 mod teaching_context_repository_test;

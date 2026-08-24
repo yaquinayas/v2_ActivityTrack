@@ -677,6 +677,114 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
         .unwrap();
 }
 
+#[tokio::test]
+async fn pedagogical_model_routes_apply_permissions_crud_and_active_filtering() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Could not connect to the PostgreSQL test database");
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool,
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let payload = json!({
+        "code": format!("MODEL_HTTP_{unique}"),
+        "name": format!("Model HTTP {unique}")
+    });
+
+    let forbidden = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/pedagogical-models",
+            payload.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/pedagogical-models",
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created_response.status(), StatusCode::CREATED);
+    let created = response_json(created_response).await;
+    let model_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+
+    let teacher_list = teacher_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/pedagogical-models?active=false&search={unique}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(teacher_list.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(teacher_list).await.as_array().unwrap().len(),
+        1
+    );
+
+    let updated = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PUT",
+            &format!("/pedagogical-models/{model_id}"),
+            json!({
+                "code": format!("MODEL_HTTP_{unique}"),
+                "name": format!("Updated model {unique}")
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(updated.status(), StatusCode::OK);
+
+    let inactive = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/pedagogical-models/{model_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(inactive.status(), StatusCode::OK);
+
+    let hidden = teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/pedagogical-models?search={unique}"
+        )))
+        .await
+        .unwrap();
+    assert!(response_json(hidden).await.as_array().unwrap().is_empty());
+
+    let deleted = admin_router
+        .oneshot(
+            Request::delete(format!("/pedagogical-models/{model_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+}
+
 impl TokenValidator for TestTokenValidator {
     fn validate(&self, token: &str) -> Result<AuthUser, AuthError> {
         if token == VALID_TOKEN {

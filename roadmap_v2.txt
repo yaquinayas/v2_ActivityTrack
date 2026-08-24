@@ -349,7 +349,7 @@ SPRINT 1 - DEFINICIÓN DEL MODELO DE CONTEXTO ACADÉMICO
     - Un periodo puede ser semestral o por trimestre o por custom format
 
 SPRINT 2 - MODELO PEDAGÓGICO ADDIE Y CATEGORÍAS
-    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+    Estado: EN IMPLEMENTACIÓN; incremento 1 completado
 
     Objetivo:
     Crear el modelo de aprendizaje ADDIE y sus categorías.
@@ -1848,8 +1848,10 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Decisiones funcionales aprobadas.
         - Incrementos 1 a 6 implementados y validados.
 
-    Sprint 2 - DEFINICIÓN FUNCIONAL COMPLETADA
+    Sprint 2 - EN IMPLEMENTACIÓN
         - Modelo pedagógico genérico y catálogo inicial ADDIE aprobados.
+        - Incremento 1 de pedagogical_models implementado y validado.
+        - Pendiente activity_categories y categorías base ADDIE.
 
     Sprint 3 - DEFINICIÓN FUNCIONAL COMPLETADA
         - Clasificación obligatoria y única por actividad aprobada.
@@ -1870,7 +1872,7 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Ejecución condicionada a mediciones y volumen representativo.
 
 24.1. Siguiente paso
-    - Dividir el Sprint 2 en incrementos pequeños por recurso antes de implementar.
+    - Implementar activity_categories y las cinco categorías base ADDIE.
     - Mantener el flujo de cambio incremental, cargo check y suite completa.
 
 24.2. Avance técnico del Sprint 1
@@ -1951,3 +1953,21 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ cargo test -- --test-threads=1: 101 aprobados, 0 fallidos.
 
     ✅ Sprint 1 completado.
+
+24.3. Avance técnico del Sprint 2
+
+    ✅ Incremento 1 - pedagogical_models
+        - ✅ DDL agregado a docs/database/schema.sql.
+        - ✅ Modelo base ADDIE agregado como dato inicial.
+        - ✅ Entidad de Domain y contrato de Application.
+        - ✅ Repositorio PostgreSQL y PersistenceService.
+        - ✅ Código único case-insensitive.
+        - ✅ DTOs, validaciones, handlers y rutas CRUD/status.
+        - ✅ Lectura teacher/admin y administración exclusiva de admin.
+        - ✅ Teacher consulta únicamente modelos activos.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 105 aprobados, 0 fallidos.
+
+    ⬜ Incremento 2 - activity_categories y catálogo base ADDIE.
+    ⬜ Incremento 3 - validación conjunta y cierre del Sprint 2.

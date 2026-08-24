@@ -18,6 +18,8 @@ pub mod groups_handler;
 pub mod http_error;
 pub mod onboarding_dto;
 pub mod onboarding_handler;
+pub mod pedagogical_models_dto;
+pub mod pedagogical_models_handler;
 pub mod router;
 pub mod teaching_contexts_dto;
 pub mod teaching_contexts_handler;
@@ -51,6 +53,8 @@ mod teaching_contexts_dto_test;
 
 #[cfg(test)]
 mod onboarding_dto_test;
+#[cfg(test)]
+mod pedagogical_models_dto_test;
 
 #[cfg(test)]
 mod router_test;
