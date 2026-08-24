@@ -60,11 +60,69 @@ async fn delete_session(pool: &PgPool, session_id: Uuid) {
         .expect("Could not clean up the test session");
 }
 
+async fn create_test_context(pool: &PgPool, teacher_id: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        r#"
+        INSERT INTO teaching_contexts (teacher_id, academic_period_id, group_id)
+        VALUES ($1, '00000000-0000-0000-0000-000000000102',
+                    '00000000-0000-0000-0000-000000000104')
+        RETURNING id
+        "#,
+    )
+    .bind(teacher_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn delete_test_context(pool: &PgPool, context_id: Uuid) {
+    sqlx::query("DELETE FROM teaching_contexts WHERE id = $1")
+        .bind(context_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn make_activity_available(pool: &PgPool, context_id: Uuid, activity_id: Uuid) {
+    let (model_id, category_id): (Uuid, Uuid) = sqlx::query_as(
+        r#"SELECT model.id, category.id FROM pedagogical_models AS model
+           INNER JOIN activity_categories AS category ON category.model_id = model.id
+           WHERE model.code = 'ADDIE' ORDER BY category.sort_order LIMIT 1"#,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let (period_id, group_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT academic_period_id, group_id FROM teaching_contexts WHERE id = $1")
+            .bind(context_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    sqlx::query("INSERT INTO activity_catalog_entries (activity_id, model_id, category_id) VALUES ($1, $2, $3)")
+        .bind(activity_id).bind(model_id).bind(category_id).execute(pool).await.unwrap();
+    sqlx::query("INSERT INTO activity_availabilities (activity_id, academic_period_id, group_id) VALUES ($1, $2, $3)")
+        .bind(activity_id).bind(period_id).bind(group_id).execute(pool).await.unwrap();
+}
+
+async fn delete_activity_relations(pool: &PgPool, activity_id: Uuid) {
+    sqlx::query("DELETE FROM activity_availabilities WHERE activity_id = $1")
+        .bind(activity_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM activity_catalog_entries WHERE activity_id = $1")
+        .bind(activity_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn process_activity_events_commits_session_segment_and_events() {
     let pool = test_pool().await;
     let service = PersistenceService::new(pool.clone());
     let teacher_id = Uuid::new_v4();
+    let teaching_context_id = create_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let activity_definition_id = Uuid::new_v4();
@@ -88,6 +146,7 @@ async fn process_activity_events_commits_session_segment_and_events() {
     .execute(&pool)
     .await
     .expect("Could not create the test activity definition");
+    make_activity_available(&pool, teaching_context_id, activity_definition_id).await;
 
     let request = ProcessActivityEventsRequest {
         teacher_id,
@@ -100,6 +159,7 @@ async fn process_activity_events_commits_session_segment_and_events() {
                 started_at,
                 ActivityEventPayload::SessionStarted {
                     capture_mode: CaptureMode::Live,
+                    teaching_context_id,
                 },
             ),
             event(
@@ -163,6 +223,8 @@ async fn process_activity_events_commits_session_segment_and_events() {
     assert_eq!(event_count, 3);
 
     delete_session(&pool, session_id).await;
+    delete_test_context(&pool, teaching_context_id).await;
+    delete_activity_relations(&pool, activity_definition_id).await;
     sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
         .bind(activity_definition_id)
         .execute(&pool)
@@ -177,16 +239,18 @@ async fn process_activity_events_rolls_back_session_when_event_insert_fails() {
     let seed_session_id = Uuid::new_v4();
     let new_session_id = Uuid::new_v4();
     let teacher_id = Uuid::new_v4();
+    let teaching_context_id = create_test_context(&pool, teacher_id).await;
     let device_id = format!("test-{}", Uuid::new_v4());
     let occurred_at = Utc::now();
 
     sqlx::query(
         r#"
         INSERT INTO activity_sessions
-            (id, teacher_id, state, started_at, ended_at,
+            (id, teacher_id, teaching_context_id, state, started_at, ended_at,
              total_duration_seconds, version, created_at, updated_at)
         VALUES
-            ($1, $2, 'Started', $3, NULL, NULL, 1, $3, $3)
+            ($1, $2, '00000000-0000-0000-0000-000000000000',
+             'Started', $3, NULL, NULL, 1, $3, $3)
         "#,
     )
     .bind(seed_session_id)
@@ -195,7 +259,6 @@ async fn process_activity_events_rolls_back_session_when_event_insert_fails() {
     .execute(&pool)
     .await
     .unwrap();
-
     sqlx::query(
         r#"
         INSERT INTO activity_events
@@ -223,6 +286,7 @@ async fn process_activity_events_rolls_back_session_when_event_insert_fails() {
             occurred_at + Duration::seconds(1),
             ActivityEventPayload::SessionStarted {
                 capture_mode: CaptureMode::Live,
+                teaching_context_id,
             },
         )],
     };
@@ -241,6 +305,7 @@ async fn process_activity_events_rolls_back_session_when_event_insert_fails() {
     assert!(!new_session_exists);
 
     delete_session(&pool, seed_session_id).await;
+    delete_test_context(&pool, teaching_context_id).await;
 }
 
 #[tokio::test]
@@ -248,6 +313,7 @@ async fn process_activity_events_persists_open_session_with_null_duration() {
     let pool = test_pool().await;
     let service = PersistenceService::new(pool.clone());
     let teacher_id = Uuid::new_v4();
+    let teaching_context_id = create_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let event_id = Uuid::new_v4();
     let device_id = format!("test-{}", Uuid::new_v4());
@@ -263,6 +329,7 @@ async fn process_activity_events_persists_open_session_with_null_duration() {
             started_at,
             ActivityEventPayload::SessionStarted {
                 capture_mode: CaptureMode::Live,
+                teaching_context_id,
             },
         )],
     };
@@ -299,6 +366,7 @@ async fn process_activity_events_persists_open_session_with_null_duration() {
     assert!(event_exists);
 
     delete_session(&pool, session_id).await;
+    delete_test_context(&pool, teaching_context_id).await;
 }
 
 #[tokio::test]
@@ -306,6 +374,7 @@ async fn process_activity_events_ignores_an_existing_event_id() {
     let pool = test_pool().await;
     let service = PersistenceService::new(pool.clone());
     let teacher_id = Uuid::new_v4();
+    let teaching_context_id = create_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let event_id = Uuid::new_v4();
     let device_id = format!("test-{}", Uuid::new_v4());
@@ -321,6 +390,7 @@ async fn process_activity_events_ignores_an_existing_event_id() {
             started_at,
             ActivityEventPayload::SessionStarted {
                 capture_mode: CaptureMode::Live,
+                teaching_context_id,
             },
         )],
     };
@@ -340,6 +410,7 @@ async fn process_activity_events_ignores_an_existing_event_id() {
             started_at,
             ActivityEventPayload::SessionStarted {
                 capture_mode: CaptureMode::Live,
+                teaching_context_id,
             },
         )],
     };
@@ -369,6 +440,7 @@ async fn process_activity_events_ignores_an_existing_event_id() {
     assert_eq!(event_count, 1);
 
     delete_session(&pool, session_id).await;
+    delete_test_context(&pool, teaching_context_id).await;
 }
 
 #[tokio::test]
@@ -376,6 +448,7 @@ async fn activity_session_repository_rehydrates_session_and_segments() {
     let pool = test_pool().await;
     let service = PersistenceService::new(pool.clone());
     let teacher_id = Uuid::new_v4();
+    let teaching_context_id = create_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let activity_definition_id = Uuid::new_v4();
@@ -400,6 +473,7 @@ async fn activity_session_repository_rehydrates_session_and_segments() {
     .execute(&pool)
     .await
     .unwrap();
+    make_activity_available(&pool, teaching_context_id, activity_definition_id).await;
 
     let request = ProcessActivityEventsRequest {
         teacher_id,
@@ -412,6 +486,7 @@ async fn activity_session_repository_rehydrates_session_and_segments() {
                 started_at,
                 ActivityEventPayload::SessionStarted {
                     capture_mode: CaptureMode::Live,
+                    teaching_context_id,
                 },
             ),
             event(
@@ -462,6 +537,8 @@ async fn activity_session_repository_rehydrates_session_and_segments() {
     assert_eq!(segment.notes.as_deref(), Some("Rehydrated notes"));
 
     delete_session(&pool, session_id).await;
+    delete_test_context(&pool, teaching_context_id).await;
+    delete_activity_relations(&pool, activity_definition_id).await;
     sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
         .bind(activity_definition_id)
         .execute(&pool)
@@ -474,6 +551,7 @@ async fn second_batch_updates_session_segment_and_preserves_event_history() {
     let pool = test_pool().await;
     let service = PersistenceService::new(pool.clone());
     let teacher_id = Uuid::new_v4();
+    let teaching_context_id = create_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let activity_definition_id = Uuid::new_v4();
@@ -497,6 +575,7 @@ async fn second_batch_updates_session_segment_and_preserves_event_history() {
     .execute(&pool)
     .await
     .unwrap();
+    make_activity_available(&pool, teaching_context_id, activity_definition_id).await;
 
     let first_response = service
         .process_activity_events(ProcessActivityEventsRequest {
@@ -510,6 +589,7 @@ async fn second_batch_updates_session_segment_and_preserves_event_history() {
                     started_at,
                     ActivityEventPayload::SessionStarted {
                         capture_mode: CaptureMode::Live,
+                        teaching_context_id,
                     },
                 ),
                 event(
@@ -580,6 +660,8 @@ async fn second_batch_updates_session_segment_and_preserves_event_history() {
     assert_eq!(event_count, 3);
 
     delete_session(&pool, session_id).await;
+    delete_test_context(&pool, teaching_context_id).await;
+    delete_activity_relations(&pool, activity_definition_id).await;
     sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
         .bind(activity_definition_id)
         .execute(&pool)
@@ -592,6 +674,7 @@ async fn retrospective_session_can_be_cancelled_and_preserves_reason() {
     let pool = test_pool().await;
     let service = PersistenceService::new(pool.clone());
     let teacher_id = Uuid::new_v4();
+    let teaching_context_id = create_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let definition_id = Uuid::new_v4();
@@ -607,6 +690,7 @@ async fn retrospective_session_can_be_cancelled_and_preserves_reason() {
         .execute(&pool)
         .await
         .unwrap();
+    make_activity_available(&pool, teaching_context_id, definition_id).await;
 
     service
         .process_activity_events(ProcessActivityEventsRequest {
@@ -620,6 +704,7 @@ async fn retrospective_session_can_be_cancelled_and_preserves_reason() {
                     started_at,
                     ActivityEventPayload::SessionStarted {
                         capture_mode: CaptureMode::Retrospective,
+                        teaching_context_id,
                     },
                 ),
                 event(
@@ -682,9 +767,174 @@ async fn retrospective_session_can_be_cancelled_and_preserves_reason() {
         .execute(&pool)
         .await
         .unwrap();
+    delete_activity_relations(&pool, definition_id).await;
     sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
         .bind(definition_id)
         .execute(&pool)
         .await
         .unwrap();
+    delete_test_context(&pool, teaching_context_id).await;
+}
+
+#[tokio::test]
+async fn tracking_validation_enforces_context_period_and_historical_availability() {
+    let pool = test_pool().await;
+    let service = PersistenceService::new(pool.clone());
+    let teacher_id = Uuid::new_v4();
+    let context_id = create_test_context(&pool, teacher_id).await;
+    let activity_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO activity_definitions (id, code, name) VALUES ($1, $2, 'Tracking validation')",
+    )
+    .bind(activity_id)
+    .bind(format!("TRACKING_{}", Uuid::new_v4().simple()).to_uppercase())
+    .execute(&pool)
+    .await
+    .unwrap();
+    make_activity_available(&pool, context_id, activity_id).await;
+    sqlx::query("UPDATE teaching_contexts SET active = false WHERE id = $1")
+        .bind(context_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE activity_availabilities SET active = false WHERE activity_id = $1")
+        .bind(activity_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let session_id = Uuid::new_v4();
+    let now = Utc::now();
+    let accepted = service
+        .process_activity_events(ProcessActivityEventsRequest {
+            teacher_id,
+            events: vec![
+                event(
+                    Uuid::new_v4(),
+                    session_id,
+                    "validation",
+                    1,
+                    now,
+                    ActivityEventPayload::SessionStarted {
+                        capture_mode: CaptureMode::Live,
+                        teaching_context_id: context_id,
+                    },
+                ),
+                event(
+                    Uuid::new_v4(),
+                    session_id,
+                    "validation",
+                    2,
+                    now + Duration::minutes(1),
+                    ActivityEventPayload::ActivityStarted {
+                        segment_id: Uuid::new_v4(),
+                        activity_definition_id: activity_id,
+                    },
+                ),
+            ],
+        })
+        .await;
+    assert!(accepted.is_ok());
+
+    let foreign = service
+        .process_activity_events(ProcessActivityEventsRequest {
+            teacher_id: Uuid::new_v4(),
+            events: vec![event(
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                "foreign",
+                1,
+                now,
+                ActivityEventPayload::SessionStarted {
+                    capture_mode: CaptureMode::Live,
+                    teaching_context_id: context_id,
+                },
+            )],
+        })
+        .await;
+    assert!(foreign.is_err());
+
+    let outside = service
+        .process_activity_events(ProcessActivityEventsRequest {
+            teacher_id,
+            events: vec![event(
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                "outside",
+                1,
+                chrono::DateTime::parse_from_rfc3339("1990-01-01T00:00:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc),
+                ActivityEventPayload::SessionStarted {
+                    capture_mode: CaptureMode::Live,
+                    teaching_context_id: context_id,
+                },
+            )],
+        })
+        .await;
+    assert!(outside.is_err());
+
+    let unavailable_activity = Uuid::new_v4();
+    sqlx::query("INSERT INTO activity_definitions (id, code, name) VALUES ($1, $2, 'Unavailable')")
+        .bind(unavailable_activity)
+        .bind(format!("UNAVAILABLE_{}", Uuid::new_v4().simple()).to_uppercase())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let unavailable_session = Uuid::new_v4();
+    let unavailable = service
+        .process_activity_events(ProcessActivityEventsRequest {
+            teacher_id,
+            events: vec![
+                event(
+                    Uuid::new_v4(),
+                    unavailable_session,
+                    "unavailable",
+                    1,
+                    now,
+                    ActivityEventPayload::SessionStarted {
+                        capture_mode: CaptureMode::Live,
+                        teaching_context_id: context_id,
+                    },
+                ),
+                event(
+                    Uuid::new_v4(),
+                    unavailable_session,
+                    "unavailable",
+                    2,
+                    now + Duration::minutes(1),
+                    ActivityEventPayload::ActivityStarted {
+                        segment_id: Uuid::new_v4(),
+                        activity_definition_id: unavailable_activity,
+                    },
+                ),
+            ],
+        })
+        .await;
+    assert!(unavailable.is_err());
+
+    let unavailable_session_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM activity_sessions WHERE id = $1)",
+    )
+    .bind(unavailable_session)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!unavailable_session_exists);
+
+    let context_delete = sqlx::query("DELETE FROM teaching_contexts WHERE id = $1")
+        .bind(context_id)
+        .execute(&pool)
+        .await;
+    assert!(context_delete.is_err());
+
+    delete_session(&pool, session_id).await;
+    delete_activity_relations(&pool, activity_id).await;
+    sqlx::query("DELETE FROM activity_definitions WHERE id IN ($1, $2)")
+        .bind(activity_id)
+        .bind(unavailable_activity)
+        .execute(&pool)
+        .await
+        .unwrap();
+    delete_test_context(&pool, context_id).await;
 }

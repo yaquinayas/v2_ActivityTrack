@@ -9,6 +9,7 @@ use uuid::Uuid;
 pub struct ActivitySessionRow {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teaching_context_id: Uuid,
     pub state: String,
     pub capture_mode: String,
     pub started_at: DateTime<Utc>,

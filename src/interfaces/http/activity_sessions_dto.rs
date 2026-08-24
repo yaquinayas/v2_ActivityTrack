@@ -17,6 +17,10 @@ const MAX_LIMIT: i64 = 100;
 #[derive(Debug, Deserialize)]
 pub struct ActivitySessionHistoryParams {
     pub state: Option<String>,
+    pub academic_period_id: Option<Uuid>,
+    pub course_id: Option<Uuid>,
+    pub group_id: Option<Uuid>,
+    pub teaching_context_id: Option<Uuid>,
     pub started_from: Option<DateTime<Utc>>,
     pub started_to: Option<DateTime<Utc>>,
     pub limit: Option<i64>,
@@ -50,6 +54,10 @@ impl ActivitySessionHistoryParams {
 
         Ok(ActivitySessionHistoryQuery {
             teacher_id,
+            academic_period_id: self.academic_period_id,
+            course_id: self.course_id,
+            group_id: self.group_id,
+            teaching_context_id: self.teaching_context_id,
             state,
             started_from: self.started_from,
             started_to: self.started_to,
@@ -62,6 +70,7 @@ impl ActivitySessionHistoryParams {
 #[derive(Debug, Serialize)]
 pub struct ActivitySessionSummaryDto {
     pub id: Uuid,
+    pub teaching_context_id: Uuid,
     pub state: String,
     pub capture_mode: String,
     pub started_at: DateTime<Utc>,
@@ -74,6 +83,10 @@ pub struct ActivitySessionSummaryDto {
 pub struct ActivitySessionDetailDto {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teaching_context_id: Uuid,
+    pub period: ActivitySessionContextResourceDto,
+    pub course: ActivitySessionContextResourceDto,
+    pub group: ActivitySessionContextResourceDto,
     pub state: String,
     pub capture_mode: String,
     pub started_at: DateTime<Utc>,
@@ -84,6 +97,13 @@ pub struct ActivitySessionDetailDto {
     pub updated_at: DateTime<Utc>,
     pub segments: Vec<ActivitySegmentDetailDto>,
     pub events: Vec<ActivityEventHistoryDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ActivitySessionContextResourceDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -110,6 +130,7 @@ impl From<ActivitySessionSummary> for ActivitySessionSummaryDto {
     fn from(session: ActivitySessionSummary) -> Self {
         Self {
             id: session.id,
+            teaching_context_id: session.teaching_context_id,
             state: session.state.to_string(),
             capture_mode: session.capture_mode.to_string(),
             started_at: session.started_at,
@@ -125,6 +146,22 @@ impl From<ActivitySessionDetail> for ActivitySessionDetailDto {
         Self {
             id: session.id,
             teacher_id: session.teacher_id,
+            teaching_context_id: session.teaching_context_id,
+            period: ActivitySessionContextResourceDto {
+                id: session.period.id,
+                code: session.period.code,
+                name: session.period.name,
+            },
+            course: ActivitySessionContextResourceDto {
+                id: session.course.id,
+                code: session.course.code,
+                name: session.course.name,
+            },
+            group: ActivitySessionContextResourceDto {
+                id: session.group.id,
+                code: session.group.code,
+                name: session.group.name,
+            },
             state: session.state.to_string(),
             capture_mode: session.capture_mode.to_string(),
             started_at: session.started_at,

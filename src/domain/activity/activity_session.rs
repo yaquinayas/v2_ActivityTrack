@@ -15,6 +15,8 @@ pub struct ActivitySession {
 
     pub teacher_id: Uuid,
 
+    pub teaching_context_id: Uuid,
+
     pub state: SessionState,
 
     pub capture_mode: CaptureMode,
@@ -38,12 +40,14 @@ impl ActivitySession {
     pub fn new(
         id: Uuid,
         teacher_id: Uuid,
+        teaching_context_id: Uuid,
         ocurred_at: DateTime<Utc>,
         capture_mode: CaptureMode,
     ) -> Self {
         Self {
             id,
             teacher_id,
+            teaching_context_id,
             state: SessionState::Started,
             capture_mode,
             started_at: DateTime::<Utc>::MIN_UTC,
@@ -61,7 +65,10 @@ impl ActivitySession {
         let payload = event.payload;
 
         match payload {
-            ActivityEventPayload::SessionStarted { .. } => self.apply_session_started(occurred_at),
+            ActivityEventPayload::SessionStarted {
+                teaching_context_id,
+                ..
+            } => self.apply_session_started(occurred_at, teaching_context_id),
 
             ActivityEventPayload::SessionPaused => self.apply_session_paused(occurred_at),
 
@@ -111,8 +118,9 @@ impl ActivitySession {
     fn apply_session_started(
         &mut self,
         occurred_at: DateTime<Utc>,
+        teaching_context_id: Uuid,
     ) -> Result<(), ActivityDomainError> {
-        if self.version > 0 {
+        if self.version > 0 || self.teaching_context_id != teaching_context_id {
             return Err(ActivityDomainError::InvalidStateTransition);
         }
 
@@ -351,6 +359,7 @@ impl ActivitySession {
     pub fn rehydrate(
         id: Uuid,
         teacher_id: Uuid,
+        teaching_context_id: Uuid,
         state: SessionState,
         capture_mode: CaptureMode,
         started_at: DateTime<Utc>,
@@ -364,6 +373,7 @@ impl ActivitySession {
         Self {
             id,
             teacher_id,
+            teaching_context_id,
             state,
             capture_mode,
             started_at,

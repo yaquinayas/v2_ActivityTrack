@@ -181,7 +181,8 @@ impl From<RepositoryError> for ActivitySuggestionsHttpError {
                     .to_string(),
             ),
             RepositoryError::InactiveReference => Self::Conflict(
-                "The activity category and pedagogical model must be active.".to_string(),
+                "The category, model and teaching context relations must be active and the period must be current."
+                    .to_string(),
             ),
             error => {
                 tracing::error!("Activity suggestion operation failed: {error}");

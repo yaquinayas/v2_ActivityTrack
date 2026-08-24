@@ -18,6 +18,7 @@ use crate::{
 struct SessionSummaryRow {
     id: Uuid,
     teacher_id: Uuid,
+    teaching_context_id: Uuid,
     state: String,
     capture_mode: String,
     started_at: DateTime<Utc>,
@@ -30,6 +31,16 @@ struct SessionSummaryRow {
 struct SessionDetailRow {
     id: Uuid,
     teacher_id: Uuid,
+    teaching_context_id: Uuid,
+    period_id: Uuid,
+    period_code: String,
+    period_name: String,
+    course_id: Uuid,
+    course_code: String,
+    course_name: String,
+    group_id: Uuid,
+    group_code: String,
+    group_name: String,
     state: String,
     capture_mode: String,
     started_at: DateTime<Utc>,
@@ -82,6 +93,7 @@ fn summary_from_row(row: SessionSummaryRow) -> Result<ActivitySessionSummary, Re
     Ok(ActivitySessionSummary {
         id: row.id,
         teacher_id: row.teacher_id,
+        teaching_context_id: row.teaching_context_id,
         state: parse_state(&row.state)?,
         capture_mode: CaptureMode::try_from(row.capture_mode.as_str())
             .map_err(|error| RepositoryError::MappingError(error.to_string()))?,
@@ -104,6 +116,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
             SELECT
                 session.id,
                 session.teacher_id,
+                session.teaching_context_id,
                 session.state,
                 session.capture_mode,
                 session.started_at,
@@ -111,20 +124,31 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
                 session.total_duration_seconds,
                 COUNT(segment.id) AS segment_count
             FROM activity_sessions AS session
+            INNER JOIN teaching_contexts AS context ON context.id = session.teaching_context_id
+            INNER JOIN academic_periods AS period ON period.id = context.academic_period_id
+            INNER JOIN groups AS group_record ON group_record.id = context.group_id
             LEFT JOIN activity_segments AS segment ON segment.session_id = session.id
             WHERE ($1::uuid IS NULL OR session.teacher_id = $1)
               AND ($2::text IS NULL OR session.state = $2)
               AND ($3::timestamptz IS NULL OR session.started_at >= $3)
               AND ($4::timestamptz IS NULL OR session.started_at <= $4)
+              AND ($5::uuid IS NULL OR context.academic_period_id = $5)
+              AND ($6::uuid IS NULL OR group_record.course_id = $6)
+              AND ($7::uuid IS NULL OR context.group_id = $7)
+              AND ($8::uuid IS NULL OR context.id = $8)
             GROUP BY session.id
             ORDER BY session.started_at DESC
-            LIMIT $5 OFFSET $6
+            LIMIT $9 OFFSET $10
             "#,
         )
         .bind(query.teacher_id)
         .bind(state)
         .bind(query.started_from)
         .bind(query.started_to)
+        .bind(query.academic_period_id)
+        .bind(query.course_id)
+        .bind(query.group_id)
+        .bind(query.teaching_context_id)
         .bind(query.limit)
         .bind(query.offset)
         .fetch_all(&self.pool)
@@ -142,6 +166,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
             SELECT
                 session.id,
                 session.teacher_id,
+                session.teaching_context_id,
                 session.state,
                 session.capture_mode,
                 session.started_at,
@@ -170,10 +195,20 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
     ) -> Result<Option<ActivitySessionDetail>, RepositoryError> {
         let session = sqlx::query_as::<_, SessionDetailRow>(
             r#"
-            SELECT id, teacher_id, state, capture_mode, started_at, ended_at,
-                   total_duration_seconds, version, created_at, updated_at
-            FROM activity_sessions
-            WHERE id = $1
+            SELECT session.id, session.teacher_id, session.teaching_context_id,
+                   period.id AS period_id, period.code AS period_code,
+                   period.label AS period_name, course.id AS course_id,
+                   course.code AS course_code, course.name AS course_name,
+                   group_record.id AS group_id, group_record.code AS group_code,
+                   group_record.name AS group_name, session.state, session.capture_mode,
+                   session.started_at, session.ended_at, session.total_duration_seconds,
+                   session.version, session.created_at, session.updated_at
+            FROM activity_sessions AS session
+            INNER JOIN teaching_contexts AS context ON context.id = session.teaching_context_id
+            INNER JOIN academic_periods AS period ON period.id = context.academic_period_id
+            INNER JOIN groups AS group_record ON group_record.id = context.group_id
+            INNER JOIN courses AS course ON course.id = group_record.course_id
+            WHERE session.id = $1
             "#,
         )
         .bind(session_id)
@@ -216,6 +251,16 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
         Ok(Some(ActivitySessionDetail {
             id: session.id,
             teacher_id: session.teacher_id,
+            teaching_context_id: session.teaching_context_id,
+            period: crate::application::activity::activity_session_query_repository::ActivitySessionContextResource {
+                id: session.period_id, code: session.period_code, name: session.period_name,
+            },
+            course: crate::application::activity::activity_session_query_repository::ActivitySessionContextResource {
+                id: session.course_id, code: session.course_code, name: session.course_name,
+            },
+            group: crate::application::activity::activity_session_query_repository::ActivitySessionContextResource {
+                id: session.group_id, code: session.group_code, name: session.group_name,
+            },
             state: parse_state(&session.state)?,
             capture_mode: CaptureMode::try_from(session.capture_mode.as_str())
                 .map_err(|error| RepositoryError::MappingError(error.to_string()))?,

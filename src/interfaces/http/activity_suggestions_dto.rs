@@ -62,6 +62,7 @@ impl ActivitySuggestionListParams {
 #[serde(deny_unknown_fields)]
 pub struct CreateActivitySuggestionDto {
     pub category_id: Uuid,
+    pub teaching_context_id: Uuid,
     pub proposed_name: String,
     pub proposed_description: Option<String>,
 }
@@ -73,6 +74,7 @@ impl CreateActivitySuggestionDto {
         Ok(CreateActivitySuggestion {
             teacher_id,
             category_id: self.category_id,
+            teaching_context_id: self.teaching_context_id,
             proposed_name: name,
             proposed_description: description,
         })
@@ -146,6 +148,7 @@ impl ReviewActivitySuggestionDto {
 pub struct ActivitySuggestionDto {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teaching_context_id: Uuid,
     pub category: ActivitySuggestionResourceDto,
     pub model: ActivitySuggestionResourceDto,
     pub proposed_name: String,
@@ -164,6 +167,7 @@ impl From<ActivitySuggestion> for ActivitySuggestionDto {
         Self {
             id: suggestion.id,
             teacher_id: suggestion.teacher_id,
+            teaching_context_id: suggestion.teaching_context_id,
             category: ActivitySuggestionResourceDto {
                 id: suggestion.category_id,
                 code: suggestion.category_code,

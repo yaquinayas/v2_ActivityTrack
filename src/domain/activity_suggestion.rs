@@ -51,6 +51,7 @@ pub struct ActivitySuggestion {
     pub id: Uuid,
     pub teacher_id: Uuid,
     pub category_id: Uuid,
+    pub teaching_context_id: Uuid,
     pub category_code: String,
     pub category_name: String,
     pub model_id: Uuid,

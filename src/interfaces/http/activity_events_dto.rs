@@ -36,6 +36,7 @@ pub enum ActivityEventPayloadDto {
     SessionStarted {
         #[serde(default)]
         capture_mode: CaptureModeDto,
+        teaching_context_id: Uuid,
     },
     SessionPaused,
     SessionResumed {
@@ -114,11 +115,15 @@ impl From<ActivityEventDto> for ActivityEvent {
 impl From<ActivityEventPayloadDto> for ActivityEventPayload {
     fn from(dto: ActivityEventPayloadDto) -> Self {
         match dto {
-            ActivityEventPayloadDto::SessionStarted { capture_mode } => Self::SessionStarted {
+            ActivityEventPayloadDto::SessionStarted {
+                capture_mode,
+                teaching_context_id,
+            } => Self::SessionStarted {
                 capture_mode: match capture_mode {
                     CaptureModeDto::Live => CaptureMode::Live,
                     CaptureModeDto::Retrospective => CaptureMode::Retrospective,
                 },
+                teaching_context_id,
             },
             ActivityEventPayloadDto::SessionPaused => Self::SessionPaused,
             ActivityEventPayloadDto::SessionResumed {

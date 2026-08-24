@@ -29,6 +29,7 @@ pub struct ActivityEventMetadata {
 pub enum ActivityEventPayload {
     SessionStarted {
         capture_mode: CaptureMode,
+        teaching_context_id: Uuid,
     },
 
     SessionPaused,

@@ -38,6 +38,10 @@ async fn queries_history_active_session_and_detail_by_teacher() {
     let activity_definition_id = Uuid::new_v4();
     let started_at = Utc::now() - Duration::hours(2);
     let active_started_at = Utc::now() - Duration::minutes(20);
+    let teaching_context_id = Uuid::nil();
+    let academic_period_id = Uuid::parse_str("00000000-0000-0000-0000-000000000102").unwrap();
+    let course_id = Uuid::parse_str("00000000-0000-0000-0000-000000000103").unwrap();
+    let group_id = Uuid::parse_str("00000000-0000-0000-0000-000000000104").unwrap();
 
     sqlx::query(
         r#"
@@ -82,9 +86,10 @@ async fn queries_history_active_session_and_detail_by_teacher() {
         sqlx::query(
             r#"
             INSERT INTO activity_sessions
-                (id, teacher_id, state, started_at, ended_at,
+                (id, teacher_id, teaching_context_id, state, started_at, ended_at,
                  total_duration_seconds, version, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, 1, $4, $4)
+            VALUES ($1, $2, '00000000-0000-0000-0000-000000000000',
+                    $3, $4, $5, $6, 1, $4, $4)
             "#,
         )
         .bind(id)
@@ -136,6 +141,10 @@ async fn queries_history_active_session_and_detail_by_teacher() {
     let history = repository
         .list(&ActivitySessionHistoryQuery {
             teacher_id: Some(teacher_id),
+            academic_period_id: None,
+            course_id: None,
+            group_id: None,
+            teaching_context_id: None,
             state: None,
             started_from: None,
             started_to: None,
@@ -152,10 +161,36 @@ async fn queries_history_active_session_and_detail_by_teacher() {
             .iter()
             .all(|session| session.teacher_id == teacher_id)
     );
+    assert!(
+        history
+            .iter()
+            .all(|session| session.teaching_context_id == teaching_context_id)
+    );
+
+    let academic_history = repository
+        .list(&ActivitySessionHistoryQuery {
+            teacher_id: Some(teacher_id),
+            academic_period_id: Some(academic_period_id),
+            course_id: Some(course_id),
+            group_id: Some(group_id),
+            teaching_context_id: Some(teaching_context_id),
+            state: None,
+            started_from: None,
+            started_to: None,
+            limit: 20,
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert_eq!(academic_history.len(), 2);
 
     let all_history = repository
         .list(&ActivitySessionHistoryQuery {
             teacher_id: None,
+            academic_period_id: None,
+            course_id: None,
+            group_id: None,
+            teaching_context_id: None,
             state: None,
             started_from: None,
             started_to: None,
@@ -173,6 +208,10 @@ async fn queries_history_active_session_and_detail_by_teacher() {
     let completed = repository
         .list(&ActivitySessionHistoryQuery {
             teacher_id: Some(teacher_id),
+            academic_period_id: None,
+            course_id: None,
+            group_id: None,
+            teaching_context_id: None,
             state: Some(SessionState::Completed),
             started_from: Some(started_at - Duration::minutes(1)),
             started_to: Some(started_at + Duration::minutes(1)),
@@ -199,6 +238,10 @@ async fn queries_history_active_session_and_detail_by_teacher() {
         .unwrap()
         .unwrap();
     assert_eq!(detail.teacher_id, teacher_id);
+    assert_eq!(detail.teaching_context_id, teaching_context_id);
+    assert_eq!(detail.period.id, academic_period_id);
+    assert_eq!(detail.course.id, course_id);
+    assert_eq!(detail.group.id, group_id);
     assert_eq!(detail.segments.len(), 1);
     assert_eq!(detail.segments[0].activity_name, "Query test activity");
     assert_eq!(detail.events.len(), 1);

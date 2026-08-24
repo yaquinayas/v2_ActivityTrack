@@ -12,6 +12,36 @@ pub struct ActivityDefinitionQuery {
     pub offset: i64,
 }
 
+pub struct ContextualActivityDefinitionQuery {
+    pub teaching_context_id: Uuid,
+    pub category_id: Option<Uuid>,
+    pub search: Option<String>,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ContextualActivityModel {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ContextualActivityCategory {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ContextualActivityDefinition {
+    pub definition: ActivityDefinition,
+    pub model: ContextualActivityModel,
+    pub category: ContextualActivityCategory,
+}
+
 pub struct CreateActivityDefinition {
     pub code: String,
     pub name: String,
@@ -37,6 +67,11 @@ pub trait ActivityDefinitionRepository {
         &self,
         query: &ActivityDefinitionQuery,
     ) -> Result<Vec<ActivityDefinition>, RepositoryError>;
+
+    async fn list_contextual(
+        &self,
+        query: &ContextualActivityDefinitionQuery,
+    ) -> Result<Vec<ContextualActivityDefinition>, RepositoryError>;
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<ActivityDefinition>, RepositoryError>;
 

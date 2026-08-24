@@ -8,6 +8,10 @@ use crate::domain::activity::{repository_error::RepositoryError, session_state::
 
 pub struct ActivitySessionHistoryQuery {
     pub teacher_id: Option<Uuid>,
+    pub academic_period_id: Option<Uuid>,
+    pub course_id: Option<Uuid>,
+    pub group_id: Option<Uuid>,
+    pub teaching_context_id: Option<Uuid>,
     pub state: Option<SessionState>,
     pub started_from: Option<DateTime<Utc>>,
     pub started_to: Option<DateTime<Utc>>,
@@ -19,6 +23,7 @@ pub struct ActivitySessionHistoryQuery {
 pub struct ActivitySessionSummary {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teaching_context_id: Uuid,
     pub state: SessionState,
     pub capture_mode: CaptureMode,
     pub started_at: DateTime<Utc>,
@@ -31,6 +36,10 @@ pub struct ActivitySessionSummary {
 pub struct ActivitySessionDetail {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teaching_context_id: Uuid,
+    pub period: ActivitySessionContextResource,
+    pub course: ActivitySessionContextResource,
+    pub group: ActivitySessionContextResource,
     pub state: SessionState,
     pub capture_mode: CaptureMode,
     pub started_at: DateTime<Utc>,
@@ -41,6 +50,13 @@ pub struct ActivitySessionDetail {
     pub updated_at: DateTime<Utc>,
     pub segments: Vec<ActivitySegmentDetail>,
     pub events: Vec<ActivityEventHistory>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ActivitySessionContextResource {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]

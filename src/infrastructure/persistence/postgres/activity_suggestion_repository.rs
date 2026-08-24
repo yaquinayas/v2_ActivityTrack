@@ -19,6 +19,7 @@ struct ActivitySuggestionRow {
     id: Uuid,
     teacher_id: Uuid,
     category_id: Uuid,
+    teaching_context_id: Uuid,
     category_code: String,
     category_name: String,
     model_id: Uuid,
@@ -43,6 +44,7 @@ impl TryFrom<ActivitySuggestionRow> for ActivitySuggestion {
             id: row.id,
             teacher_id: row.teacher_id,
             category_id: row.category_id,
+            teaching_context_id: row.teaching_context_id,
             category_code: row.category_code,
             category_name: row.category_name,
             model_id: row.model_id,
@@ -71,20 +73,33 @@ impl SqlxActivitySuggestionRepository {
         Self { pool }
     }
 
-    async fn validate_active_category(&self, category_id: Uuid) -> Result<(), RepositoryError> {
-        let states = sqlx::query_as::<_, (bool, bool)>(
+    async fn validate_active_relations(
+        &self,
+        teacher_id: Uuid,
+        category_id: Uuid,
+        teaching_context_id: Uuid,
+    ) -> Result<(), RepositoryError> {
+        let states = sqlx::query_as::<_, (bool, bool, bool, bool, bool, bool, bool)>(
             r#"
-            SELECT category.active, model.active
+            SELECT category.active, model.active, context.active, period.active,
+                   group_record.active, course.active,
+                   CURRENT_DATE BETWEEN period.start_date AND period.end_date
             FROM activity_categories AS category
             INNER JOIN pedagogical_models AS model ON model.id = category.model_id
-            WHERE category.id = $1
+            CROSS JOIN teaching_contexts AS context
+            INNER JOIN academic_periods AS period ON period.id = context.academic_period_id
+            INNER JOIN groups AS group_record ON group_record.id = context.group_id
+            INNER JOIN courses AS course ON course.id = group_record.course_id
+            WHERE category.id = $1 AND context.id = $2 AND context.teacher_id = $3
             "#,
         )
         .bind(category_id)
+        .bind(teaching_context_id)
+        .bind(teacher_id)
         .fetch_optional(&self.pool)
         .await?;
         match states {
-            Some((true, true)) => Ok(()),
+            Some((true, true, true, true, true, true, true)) => Ok(()),
             Some(_) => Err(RepositoryError::InactiveReference),
             None => Err(RepositoryError::NotFound),
         }
@@ -93,6 +108,7 @@ impl SqlxActivitySuggestionRepository {
 
 const COLUMNS: &str = r#"
     suggestion.id, suggestion.teacher_id, suggestion.category_id,
+    suggestion.teaching_context_id,
     category.code AS category_code, category.name AS category_name,
     model.id AS model_id, model.code AS model_code, model.name AS model_name,
     suggestion.proposed_name, suggestion.proposed_description, suggestion.status,
@@ -111,6 +127,7 @@ const FROM_JOINS: &str = r#"
 struct LockedSuggestionRow {
     teacher_id: Uuid,
     category_id: Uuid,
+    teaching_context_id: Uuid,
     status: String,
     created_activity_definition_id: Option<Uuid>,
 }
@@ -137,7 +154,8 @@ async fn locked_suggestion(
 ) -> Result<LockedSuggestionRow, RepositoryError> {
     sqlx::query_as::<_, LockedSuggestionRow>(
         r#"
-        SELECT teacher_id, category_id, status, created_activity_definition_id
+        SELECT teacher_id, category_id, teaching_context_id, status,
+               created_activity_definition_id
         FROM activity_suggestions WHERE id = $1 FOR UPDATE
         "#,
     )
@@ -165,17 +183,24 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
         &self,
         command: &CreateActivitySuggestion,
     ) -> Result<ActivitySuggestion, RepositoryError> {
-        self.validate_active_category(command.category_id).await?;
+        self.validate_active_relations(
+            command.teacher_id,
+            command.category_id,
+            command.teaching_context_id,
+        )
+        .await?;
         let id: Uuid = sqlx::query_scalar(
             r#"
             INSERT INTO activity_suggestions
-                (teacher_id, category_id, proposed_name, proposed_description)
-            VALUES ($1, $2, $3, $4)
+                (teacher_id, category_id, teaching_context_id, proposed_name,
+                 proposed_description)
+            VALUES ($1, $2, $3, $4, $5)
             RETURNING id
             "#,
         )
         .bind(command.teacher_id)
         .bind(command.category_id)
+        .bind(command.teaching_context_id)
         .bind(&command.proposed_name)
         .bind(&command.proposed_description)
         .fetch_one(&self.pool)
@@ -294,6 +319,10 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
                     .bind(definition_id)
                     .execute(&mut *transaction)
                     .await?;
+                sqlx::query("DELETE FROM activity_availabilities WHERE activity_id = $1")
+                    .bind(definition_id)
+                    .execute(&mut *transaction)
+                    .await?;
                 sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
                     .bind(definition_id)
                     .execute(&mut *transaction)
@@ -328,19 +357,40 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
                 name,
                 description,
             } => {
-                let relation = sqlx::query_as::<_, (Uuid, bool, bool)>(
+                let relation = sqlx::query_as::<
+                    _,
+                    (Uuid, Uuid, Uuid, bool, bool, bool, bool, bool, bool, bool),
+                >(
                     r#"
-                    SELECT category.model_id, category.active, model.active
+                    SELECT category.model_id, context.academic_period_id, context.group_id,
+                           category.active, model.active, context.active, period.active,
+                           group_record.active, course.active,
+                           CURRENT_DATE BETWEEN period.start_date AND period.end_date
                     FROM activity_categories AS category
                     INNER JOIN pedagogical_models AS model ON model.id = category.model_id
-                    WHERE category.id = $1
+                    CROSS JOIN teaching_contexts AS context
+                    INNER JOIN academic_periods AS period
+                        ON period.id = context.academic_period_id
+                    INNER JOIN groups AS group_record ON group_record.id = context.group_id
+                    INNER JOIN courses AS course ON course.id = group_record.course_id
+                    WHERE category.id = $1 AND context.id = $2
+                      AND context.teacher_id = $3
                     "#,
                 )
                 .bind(row.category_id)
+                .bind(row.teaching_context_id)
+                .bind(row.teacher_id)
                 .fetch_optional(&mut *transaction)
                 .await?
                 .ok_or(RepositoryError::NotFound)?;
-                if !relation.1 || !relation.2 {
+                if !(relation.3
+                    && relation.4
+                    && relation.5
+                    && relation.6
+                    && relation.7
+                    && relation.8
+                    && relation.9)
+                {
                     return Err(RepositoryError::InactiveReference);
                 }
                 let definition_id: Uuid = sqlx::query_scalar(
@@ -365,6 +415,19 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
                 .bind(definition_id)
                 .bind(relation.0)
                 .bind(row.category_id)
+                .execute(&mut *transaction)
+                .await
+                .map_err(write_error)?;
+                sqlx::query(
+                    r#"
+                    INSERT INTO activity_availabilities
+                        (activity_id, academic_period_id, group_id)
+                    VALUES ($1, $2, $3)
+                    "#,
+                )
+                .bind(definition_id)
+                .bind(relation.1)
+                .bind(relation.2)
                 .execute(&mut *transaction)
                 .await
                 .map_err(write_error)?;

@@ -11,7 +11,8 @@ use crate::{
     interfaces::http::{
         activity_definitions_dto::{
             ActivityDefinitionDto, ActivityDefinitionListParams, ActivityDefinitionStatusDto,
-            CreateActivityDefinitionDto, UpdateActivityDefinitionDto,
+            ContextualActivityDefinitionListDto, CreateActivityDefinitionDto,
+            UpdateActivityDefinitionDto,
         },
         extractors::{ApiJson, ApiPath, ApiQuery},
         http_error::error_response,
@@ -24,8 +25,39 @@ pub async fn list_activity_definitions(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
     ApiQuery(params): ApiQuery<ActivityDefinitionListParams>,
-) -> Result<Json<Vec<ActivityDefinitionDto>>, ActivityDefinitionsHttpError> {
+) -> Result<Response, ActivityDefinitionsHttpError> {
     let is_admin = authorize_reader(&state, &user)?;
+    if let Some(context_id) = params.teaching_context_id {
+        let context = state
+            .service
+            .find_teaching_context(context_id)
+            .await?
+            .ok_or(ActivityDefinitionsHttpError::NotFound)?;
+        if !context.active {
+            return Err(ActivityDefinitionsHttpError::NotFound);
+        }
+        if !is_admin && context.teacher_id != user.user_id {
+            return Err(ActivityDefinitionsHttpError::Forbidden);
+        }
+        let query = params
+            .into_contextual_query(context_id)
+            .map_err(ActivityDefinitionsHttpError::BadRequest)?;
+        let limit = query.limit;
+        let offset = query.offset;
+        let items = state
+            .service
+            .list_contextual_activity_definitions(&query)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        return Ok(Json(ContextualActivityDefinitionListDto {
+            items,
+            limit,
+            offset,
+        })
+        .into_response());
+    }
     let query = params
         .into_query(!is_admin)
         .map_err(ActivityDefinitionsHttpError::BadRequest)?;
@@ -35,8 +67,9 @@ pub async fn list_activity_definitions(
         definitions
             .into_iter()
             .map(ActivityDefinitionDto::from)
-            .collect(),
-    ))
+            .collect::<Vec<_>>(),
+    )
+    .into_response())
 }
 
 pub async fn get_activity_definition(

@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 use crate::{
     application::activity::activity_definition_repository::{
-        ActivityDefinitionQuery, CreateClassifiedActivityDefinition, UpdateActivityDefinition,
+        ActivityDefinitionQuery, ContextualActivityDefinition, ContextualActivityDefinitionQuery,
+        CreateClassifiedActivityDefinition, UpdateActivityDefinition,
     },
     domain::activity::activity_definition::ActivityDefinition,
 };
@@ -16,6 +17,8 @@ const MAX_NAME_LENGTH: usize = 255;
 
 #[derive(Debug, Deserialize)]
 pub struct ActivityDefinitionListParams {
+    pub teaching_context_id: Option<Uuid>,
+    pub category_id: Option<Uuid>,
     pub active: Option<bool>,
     pub search: Option<String>,
     pub limit: Option<i64>,
@@ -46,6 +49,30 @@ impl ActivityDefinitionListParams {
                 self.active
             },
             search,
+            limit,
+            offset,
+        })
+    }
+
+    pub fn into_contextual_query(
+        self,
+        teaching_context_id: Uuid,
+    ) -> Result<ContextualActivityDefinitionQuery, String> {
+        let limit = self.limit.unwrap_or(DEFAULT_LIMIT);
+        let offset = self.offset.unwrap_or(0);
+        if !(1..=MAX_LIMIT).contains(&limit) {
+            return Err(format!("limit must be between 1 and {MAX_LIMIT}."));
+        }
+        if offset < 0 {
+            return Err("offset must be greater than or equal to 0.".to_string());
+        }
+        Ok(ContextualActivityDefinitionQuery {
+            teaching_context_id,
+            category_id: self.category_id,
+            search: self
+                .search
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty()),
             limit,
             offset,
         })
@@ -119,6 +146,66 @@ impl From<ActivityDefinition> for ActivityDefinitionDto {
             active: definition.active,
             created_at: definition.created_at,
             updated_at: definition.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ContextualActivityDefinitionDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub active: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub model: ContextualActivityModelDto,
+    pub category: ContextualActivityCategoryDto,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ContextualActivityModelDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ContextualActivityCategoryDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ContextualActivityDefinitionListDto {
+    pub items: Vec<ContextualActivityDefinitionDto>,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+impl From<ContextualActivityDefinition> for ContextualActivityDefinitionDto {
+    fn from(value: ContextualActivityDefinition) -> Self {
+        Self {
+            id: value.definition.id,
+            code: value.definition.code,
+            name: value.definition.name,
+            description: value.definition.description,
+            active: value.definition.active,
+            created_at: value.definition.created_at,
+            updated_at: value.definition.updated_at,
+            model: ContextualActivityModelDto {
+                id: value.model.id,
+                code: value.model.code,
+                name: value.model.name,
+            },
+            category: ContextualActivityCategoryDto {
+                id: value.category.id,
+                code: value.category.code,
+                name: value.category.name,
+                sort_order: value.category.sort_order,
+            },
         }
     }
 }

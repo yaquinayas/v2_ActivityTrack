@@ -410,7 +410,7 @@ SPRINT 5 - UX DEL FRONT Y FLUJO DE SELECCIÓN (esta parte no va aqui porque es p
     - La UX evita cargar información innecesaria
 
 SPRINT 6 - INTEGRACIÓN CON EL TRACKING DE TIEMPO
-    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+    Estado: COMPLETADO
 
     Objetivo:
     Recordar el contexto académico junto con cada sesión de trabajo.
@@ -1857,9 +1857,10 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Clasificación obligatoria y única por actividad aprobada.
         - Catálogo, creación transaccional y sugerencias implementados y validados.
 
-    Sprint 4 - EN IMPLEMENTACIÓN
+    Sprint 4 - COMPLETADO
         - Disponibilidad restrictiva por periodo/grupo aprobada.
-        - Incremento 1 de administración de disponibilidades implementado.
+        - Administración, consulta contextual y sugerencias implementadas y
+          validadas.
 
     Sprint 5 - FUERA DEL ALCANCE DE ESTE REPOSITORIO
         - La UX será implementada en el frontend.
@@ -1874,8 +1875,8 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Ejecución condicionada a mediciones y volumen representativo.
 
 24.1. Siguiente paso
-    - Implementar la consulta contextual de actividades mediante
-      teaching_context_id y category_id.
+    - Implementar el incremento 1 del Sprint 6: teaching_context_id en evento,
+      agregado, persistencia y esquema de sesiones.
     - Mantener el flujo de cambio incremental, cargo check y suite completa.
 
 24.2. Avance técnico del Sprint 1
@@ -2063,14 +2064,99 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ cargo check --tests.
         - ✅ cargo test -- --test-threads=1: 117 aprobados, 0 fallidos.
 
-    ⬜ Incremento 2 - consulta contextual de activity_definitions
-        - ⬜ teaching_context_id obligatorio para consulta contextual.
-        - ⬜ category_id opcional y orden por categoría/actividad.
-        - ⬜ Validación de pertenencia del contexto para teacher.
-        - ⬜ Respuesta compatible enriquecida con modelo y categoría.
+    ✅ Incremento 2 - consulta contextual de activity_definitions
+        - ✅ Sin teaching_context_id se conserva el listado administrativo
+          existente y su respuesta como arreglo.
+        - ✅ teaching_context_id activa la consulta contextual restrictiva.
+        - ✅ category_id opcional y orden por category.sort_order y activity.name.
+        - ✅ Teacher solo puede consultar contextos propios; admin puede consultar
+          cualquier contexto.
+        - ✅ Solo se devuelven disponibilidades y relaciones actualmente activas.
+        - ✅ Respuesta contextual paginada con items, limit y offset, enriquecida
+          con modelo y categoría.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 118 aprobados, 0 fallidos.
 
-    ⬜ Incremento 3 - teaching_context_id en sugerencias
-        - ⬜ Validar pertenencia y vigencia del contexto al crear.
-        - ⬜ Crear activity_availability durante la aprobación transaccional.
+    ✅ Incremento 3 - teaching_context_id en sugerencias
+        - ✅ teaching_context_id obligatorio agregado al esquema, Domain,
+          Application, persistencia y HTTP.
+        - ✅ Creación valida pertenencia al docente, relaciones activas y periodo
+          vigente.
+        - ✅ Aprobación revalida categoría, modelo y contexto dentro de la
+          transacción.
+        - ✅ Aprobación crea activity_definition, activity_catalog_entry y
+          activity_availability para el periodo/grupo del contexto.
+        - ✅ Cancelación elimina disponibilidad, clasificación y actividad cuando
+          la definición no tiene segmentos.
+        - ✅ Rollback verificado ante categoría o contexto inactivos.
+        - ✅ Base de pruebas auditada antes del ALTER: 0 sugerencias existentes.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 119 aprobados, 0 fallidos.
 
-    ⬜ Incremento 4 - validación conjunta y cierre del Sprint 4
+    ✅ Incremento 4 - validación conjunta y cierre del Sprint 4
+        - ✅ teaching_context_id de sugerencias verificado como UUID NOT NULL.
+        - ✅ Foreign keys de disponibilidades y sugerencias verificadas en
+          PostgreSQL.
+        - ✅ Unicidad por actividad, periodo y grupo verificada.
+        - ✅ 0 disponibilidades huérfanas.
+        - ✅ 0 sugerencias sin teaching_context_id.
+        - ✅ 0 sugerencias aprobadas sin disponibilidad coincidente.
+        - ✅ Compatibilidad del listado administrativo de actividades cubierta
+          por pruebas HTTP existentes.
+        - ✅ Consulta contextual restrictiva y autorización por propietario
+          cubiertas por pruebas PostgreSQL y HTTP.
+        - ✅ Aprobación y cancelación transaccionales cubiertas por pruebas.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 119 aprobados, 0 fallidos.
+        - ✅ git diff --check.
+
+    ✅ Sprint 4 completado.
+
+24.6. Avance técnico del Sprint 6
+
+    ✅ Incremento 1 - contexto inmutable en SessionStarted y ActivitySession
+        - ✅ teaching_context_id obligatorio en SessionStarted.
+        - ✅ teaching_context_id inmutable en ActivitySession.
+        - ✅ Persistencia implementada en activity_sessions y payload_json.
+        - ✅ Limpieza ejecutada después de auditar: 11 sesiones, 0 segmentos y
+          0 eventos eliminados.
+        - ✅ teaching_context_id NOT NULL y foreign key aplicados en PostgreSQL.
+        - ✅ Rehidratación y contratos de prueba ajustados.
+        - ✅ Subetapa intermedia: cargo check --tests y 119 pruebas aprobadas.
+        - ✅ DEFAULT técnico eliminado de activity_sessions.teaching_context_id.
+        - ✅ Los batches de prueba crean teaching_contexts pertenecientes al
+          docente de cada fixture antes de validar la pertenencia.
+
+    ✅ Incremento 2 - validación transaccional de contexto y disponibilidad
+        - ✅ Propiedad del contexto y rango inclusivo del periodo.
+        - ✅ Reglas offline-first para entidades inactivas.
+        - ✅ Disponibilidad histórica para ActivityStarted y ActivityEdited.
+        - ✅ Validación dentro de la transacción compartida de PersistenceService.
+        - ✅ Rollback observable ante contexto o disponibilidad inválidos.
+        - ✅ Idempotencia conservada mediante event_id.
+
+    ✅ Incremento 3 - HTTP y consultas de sesiones
+        - ✅ teaching_context_id obligatorio en DTO de SessionStarted.
+        - ✅ Resúmenes con teaching_context_id.
+        - ✅ Detalles con teaching_context_id, periodo, curso y grupo.
+        - ✅ Filtros por academic_period_id, course_id, group_id y
+          teaching_context_id.
+        - ✅ Integridad de eliminación mediante foreign keys sin ON DELETE CASCADE.
+        - ✅ Sesiones históricas consultables aunque el contexto esté inactivo.
+
+    ✅ Incremento 4 - validación conjunta y cierre del Sprint 6
+        - ✅ PostgreSQL verificado: teaching_context_id NOT NULL, sin DEFAULT y
+          sin sesiones sin contexto.
+        - ✅ Foreign key activity_sessions -> teaching_contexts verificada sin
+          eliminación en cascada.
+        - ✅ Pruebas de contexto válido, contexto ajeno y periodo fuera de rango.
+        - ✅ Pruebas de contexto y disponibilidad inactivos para eventos tardíos.
+        - ✅ Prueba de rechazo de actividad nunca disponible.
+        - ✅ Pruebas de persistencia, rehidratación, filtros y detalle académico.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 120 aprobados, 0 fallidos.
+        - ✅ git diff --check.
+
+    ✅ Sprint 6 completado.

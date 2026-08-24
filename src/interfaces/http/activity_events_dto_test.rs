@@ -68,13 +68,15 @@ fn request_dto_rejects_unknown_event_type() {
 
 #[test]
 fn session_started_accepts_capture_mode_and_defaults_to_live() {
+    let teaching_context_id = Uuid::new_v4();
     let base = json!({
         "event_id": Uuid::new_v4(),
         "session_id": Uuid::new_v4(),
         "device_id": "device-1",
         "sequence_number": 1,
         "occurred_at": "2026-08-12T14:00:00Z",
-        "event_type": "SessionStarted"
+        "event_type": "SessionStarted",
+        "teaching_context_id": teaching_context_id
     });
     let default_request: ProcessActivityEventsRequestDto =
         serde_json::from_value(json!({ "events": [base.clone()] })).unwrap();
@@ -82,6 +84,7 @@ fn session_started_accepts_capture_mode_and_defaults_to_live() {
         default_request.into_request(Uuid::new_v4()).events[0].payload,
         ActivityEventPayload::SessionStarted {
             capture_mode: CaptureMode::Live,
+            teaching_context_id,
         }
     );
 
@@ -93,6 +96,7 @@ fn session_started_accepts_capture_mode_and_defaults_to_live() {
         request.into_request(Uuid::new_v4()).events[0].payload,
         ActivityEventPayload::SessionStarted {
             capture_mode: CaptureMode::Retrospective,
+            teaching_context_id,
         }
     );
 }

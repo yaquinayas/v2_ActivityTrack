@@ -7,6 +7,7 @@
 CREATE TABLE public.activity_sessions (
 	id uuid NOT NULL,
 	teacher_id uuid NOT NULL,
+	teaching_context_id uuid NOT NULL,
 	state text NOT NULL,
 	started_at timestamptz NOT NULL,
 	ended_at timestamptz NULL,
@@ -101,6 +102,7 @@ CREATE TABLE activity_suggestions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     teacher_id UUID NOT NULL,
     category_id UUID NOT NULL,
+    teaching_context_id UUID NOT NULL,
     proposed_name VARCHAR(255) NOT NULL,
     proposed_description TEXT,
     status VARCHAR(30) NOT NULL DEFAULT 'Pending',
@@ -408,3 +410,17 @@ CREATE INDEX idx_activity_availabilities_group
     ON public.activity_availabilities (group_id);
 CREATE INDEX idx_activity_availabilities_active
     ON public.activity_availabilities (active);
+
+ALTER TABLE public.activity_sessions
+ADD CONSTRAINT fk_activity_sessions_teaching_context
+FOREIGN KEY (teaching_context_id) REFERENCES public.teaching_contexts(id);
+
+CREATE INDEX idx_activity_sessions_teaching_context
+    ON public.activity_sessions (teaching_context_id);
+
+ALTER TABLE public.activity_suggestions
+ADD CONSTRAINT fk_activity_suggestions_teaching_context
+FOREIGN KEY (teaching_context_id) REFERENCES public.teaching_contexts(id);
+
+CREATE INDEX idx_activity_suggestions_teaching_context
+    ON public.activity_suggestions (teaching_context_id);

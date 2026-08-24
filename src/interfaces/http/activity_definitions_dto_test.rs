@@ -5,6 +5,8 @@ use crate::interfaces::http::activity_definitions_dto::{
 #[test]
 fn list_params_apply_defaults_and_force_active_for_teacher() {
     let query = ActivityDefinitionListParams {
+        teaching_context_id: None,
+        category_id: None,
         active: Some(false),
         search: Some("  planning  ".to_string()),
         limit: None,
@@ -22,6 +24,8 @@ fn list_params_apply_defaults_and_force_active_for_teacher() {
 #[test]
 fn list_params_preserve_admin_filter_and_reject_invalid_pagination() {
     let query = ActivityDefinitionListParams {
+        teaching_context_id: None,
+        category_id: None,
         active: Some(false),
         search: None,
         limit: Some(100),
@@ -35,12 +39,36 @@ fn list_params_preserve_admin_filter_and_reject_invalid_pagination() {
     assert_eq!(query.offset, 10);
 
     let invalid = ActivityDefinitionListParams {
+        teaching_context_id: None,
+        category_id: None,
         active: None,
         search: None,
         limit: Some(101),
         offset: None,
     };
     assert!(invalid.into_query(false).is_err());
+}
+
+#[test]
+fn contextual_list_params_keep_context_category_and_pagination() {
+    let context_id = uuid::Uuid::new_v4();
+    let category_id = uuid::Uuid::new_v4();
+    let query = ActivityDefinitionListParams {
+        teaching_context_id: Some(context_id),
+        category_id: Some(category_id),
+        active: Some(false),
+        search: Some("  design  ".to_string()),
+        limit: Some(25),
+        offset: Some(5),
+    }
+    .into_contextual_query(context_id)
+    .unwrap();
+
+    assert_eq!(query.teaching_context_id, context_id);
+    assert_eq!(query.category_id, Some(category_id));
+    assert_eq!(query.search.as_deref(), Some("design"));
+    assert_eq!(query.limit, 25);
+    assert_eq!(query.offset, 5);
 }
 
 #[test]

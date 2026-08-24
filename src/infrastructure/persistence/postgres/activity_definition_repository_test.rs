@@ -86,9 +86,10 @@ async fn activity_definition_repository_supports_crud_filters_and_reference_conf
     sqlx::query(
         r#"
         INSERT INTO activity_sessions
-            (id, teacher_id, state, started_at, ended_at,
+            (id, teacher_id, teaching_context_id, state, started_at, ended_at,
              total_duration_seconds, version, created_at, updated_at)
-        VALUES ($1, $2, 'Started', $3, NULL, NULL, 1, $3, $3)
+        VALUES ($1, $2, '00000000-0000-0000-0000-000000000000',
+                'Started', $3, NULL, NULL, 1, $3, $3)
         "#,
     )
     .bind(session_id)

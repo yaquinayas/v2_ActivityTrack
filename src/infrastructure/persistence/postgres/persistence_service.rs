@@ -1,6 +1,7 @@
 use sqlx::{PgPool, Postgres, Transaction};
 use tokio::sync::Mutex;
 
+use crate::domain::activity::activity_event::{ActivityEvent, ActivityEventPayload};
 use crate::{
     application::academic::{
         academic_period_repository::{
@@ -35,8 +36,9 @@ use crate::{
     },
     application::activity::{
         activity_definition_repository::{
-            ActivityDefinitionQuery, ActivityDefinitionRepository,
-            CreateClassifiedActivityDefinition, UpdateActivityDefinition,
+            ActivityDefinitionQuery, ActivityDefinitionRepository, ContextualActivityDefinition,
+            ContextualActivityDefinitionQuery, CreateClassifiedActivityDefinition,
+            UpdateActivityDefinition,
         },
         activity_session_query_repository::{
             ActivitySessionDetail, ActivitySessionHistoryQuery, ActivitySessionQueryRepository,
@@ -118,6 +120,8 @@ impl PersistenceService {
     ) -> Result<ProcessActivityEventsResponse, ApplicationError> {
         let transaction = Mutex::new(self.begin_transaction().await?);
 
+        Self::validate_tracking_request(&transaction, &request).await?;
+
         let result = {
             let mut session_repository = SqlxActivitySessionRepository::new(&transaction);
             let mut event_repository = SqlxActivityEventRepository::new(&transaction);
@@ -143,6 +147,143 @@ impl PersistenceService {
                 Err(error)
             }
         }
+    }
+
+    async fn validate_tracking_request(
+        transaction: &Mutex<Transaction<'_, Postgres>>,
+        request: &ProcessActivityEventsRequest,
+    ) -> Result<(), RepositoryError> {
+        let mut transaction = transaction.lock().await;
+
+        for event in &request.events {
+            let already_persisted: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM activity_events WHERE id = $1)")
+                    .bind(event.metadata.id)
+                    .fetch_one(&mut **transaction)
+                    .await?;
+            if already_persisted {
+                continue;
+            }
+
+            if let ActivityEventPayload::SessionStarted {
+                teaching_context_id,
+                ..
+            } = event.payload
+            {
+                let valid: bool = sqlx::query_scalar(
+                    r#"
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM teaching_contexts AS context
+                        INNER JOIN academic_periods AS period
+                            ON period.id = context.academic_period_id
+                        INNER JOIN groups AS group_record ON group_record.id = context.group_id
+                        INNER JOIN courses AS course ON course.id = group_record.course_id
+                        WHERE context.id = $1
+                          AND context.teacher_id = $2
+                          AND $3::timestamptz >= period.start_date::timestamptz
+                          AND $3::timestamptz < (period.end_date + 1)::timestamptz
+                    )
+                    "#,
+                )
+                .bind(teaching_context_id)
+                .bind(request.teacher_id)
+                .bind(event.occurred_at())
+                .fetch_one(&mut **transaction)
+                .await?;
+                if !valid {
+                    return Err(RepositoryError::NotFound);
+                }
+            }
+        }
+
+        for event in &request.events {
+            let activity_id = match event.payload {
+                ActivityEventPayload::ActivityStarted {
+                    activity_definition_id,
+                    ..
+                }
+                | ActivityEventPayload::ActivityEdited {
+                    activity_definition_id,
+                    ..
+                } => activity_definition_id,
+                _ => continue,
+            };
+            let already_persisted: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM activity_events WHERE id = $1)")
+                    .bind(event.metadata.id)
+                    .fetch_one(&mut **transaction)
+                    .await?;
+            if already_persisted {
+                continue;
+            }
+
+            let context_id = Self::event_context_id(
+                &mut transaction,
+                request.teacher_id,
+                &request.events,
+                event,
+            )
+            .await?;
+            let available: bool = sqlx::query_scalar(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM teaching_contexts AS context
+                    INNER JOIN activity_availabilities AS availability
+                        ON availability.academic_period_id = context.academic_period_id
+                       AND availability.group_id = context.group_id
+                    INNER JOIN activity_definitions AS activity
+                        ON activity.id = availability.activity_id
+                    INNER JOIN activity_catalog_entries AS entry
+                        ON entry.activity_id = activity.id
+                    INNER JOIN activity_categories AS category
+                        ON category.id = entry.category_id AND category.model_id = entry.model_id
+                    INNER JOIN pedagogical_models AS model ON model.id = entry.model_id
+                    WHERE context.id = $1 AND activity.id = $2
+                )
+                "#,
+            )
+            .bind(context_id)
+            .bind(activity_id)
+            .fetch_one(&mut **transaction)
+            .await?;
+            if !available {
+                return Err(RepositoryError::NotFound);
+            }
+        }
+        Ok(())
+    }
+
+    async fn event_context_id(
+        transaction: &mut tokio::sync::MutexGuard<'_, Transaction<'_, Postgres>>,
+        teacher_id: uuid::Uuid,
+        events: &[ActivityEvent],
+        event: &ActivityEvent,
+    ) -> Result<uuid::Uuid, RepositoryError> {
+        if let Some(context_id) = events.iter().find_map(|candidate| {
+            if candidate.session_id != event.session_id {
+                return None;
+            }
+            match candidate.payload {
+                ActivityEventPayload::SessionStarted {
+                    teaching_context_id,
+                    ..
+                } => Some(teaching_context_id),
+                _ => None,
+            }
+        }) {
+            return Ok(context_id);
+        }
+
+        sqlx::query_scalar(
+            "SELECT teaching_context_id FROM activity_sessions WHERE id = $1 AND teacher_id = $2",
+        )
+        .bind(event.session_id)
+        .bind(teacher_id)
+        .fetch_optional(&mut ***transaction)
+        .await?
+        .ok_or(RepositoryError::NotFound)
     }
 
     pub async fn list_activity_sessions(
@@ -622,6 +763,15 @@ impl PersistenceService {
     ) -> Result<Vec<ActivityDefinition>, RepositoryError> {
         SqlxActivityDefinitionRepository::new(self.pool.clone())
             .list(query)
+            .await
+    }
+
+    pub async fn list_contextual_activity_definitions(
+        &self,
+        query: &ContextualActivityDefinitionQuery,
+    ) -> Result<Vec<ContextualActivityDefinition>, RepositoryError> {
+        SqlxActivityDefinitionRepository::new(self.pool.clone())
+            .list_contextual(query)
             .await
     }
 

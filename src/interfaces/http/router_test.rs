@@ -1091,6 +1091,63 @@ async fn postgres_test_context(teacher_id: Uuid) -> (PgPool, axum::Router) {
     (pool, router)
 }
 
+async fn create_batch_test_context(pool: &PgPool, teacher_id: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        r#"
+        INSERT INTO teaching_contexts (teacher_id, academic_period_id, group_id)
+        VALUES ($1, '00000000-0000-0000-0000-000000000102',
+                    '00000000-0000-0000-0000-000000000104')
+        RETURNING id
+        "#,
+    )
+    .bind(teacher_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn delete_batch_test_context(pool: &PgPool, context_id: Uuid) {
+    sqlx::query("DELETE FROM teaching_contexts WHERE id = $1")
+        .bind(context_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn make_batch_activity_available(pool: &PgPool, context_id: Uuid, activity_id: Uuid) {
+    let (model_id, category_id): (Uuid, Uuid) = sqlx::query_as(
+        r#"SELECT model.id, category.id FROM pedagogical_models AS model
+           INNER JOIN activity_categories AS category ON category.model_id = model.id
+           WHERE model.code = 'ADDIE' ORDER BY category.sort_order LIMIT 1"#,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let (period_id, group_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT academic_period_id, group_id FROM teaching_contexts WHERE id = $1")
+            .bind(context_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    sqlx::query("INSERT INTO activity_catalog_entries (activity_id, model_id, category_id) VALUES ($1, $2, $3)")
+        .bind(activity_id).bind(model_id).bind(category_id).execute(pool).await.unwrap();
+    sqlx::query("INSERT INTO activity_availabilities (activity_id, academic_period_id, group_id) VALUES ($1, $2, $3)")
+        .bind(activity_id).bind(period_id).bind(group_id).execute(pool).await.unwrap();
+}
+
+async fn delete_batch_activity_relations(pool: &PgPool, activity_id: Uuid) {
+    sqlx::query("DELETE FROM activity_availabilities WHERE activity_id = $1")
+        .bind(activity_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM activity_catalog_entries WHERE activity_id = $1")
+        .bind(activity_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 fn json_request(value: Value) -> Request<Body> {
     Request::post("/activity-events/batch")
         .header("content-type", "application/json")
@@ -1301,6 +1358,7 @@ async fn batch_route_accepts_cors_preflight_for_configured_origin() {
 async fn batch_route_persists_a_valid_batch() {
     let teacher_id = Uuid::new_v4();
     let (pool, router) = postgres_test_context(teacher_id).await;
+    let teaching_context_id = create_batch_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let segment_id = Uuid::new_v4();
     let activity_definition_id = Uuid::new_v4();
@@ -1324,6 +1382,7 @@ async fn batch_route_persists_a_valid_batch() {
     .execute(&pool)
     .await
     .unwrap();
+    make_batch_activity_available(&pool, teaching_context_id, activity_definition_id).await;
 
     let request = json!({
         "events": [
@@ -1333,7 +1392,8 @@ async fn batch_route_persists_a_valid_batch() {
                 "device_id": device_id,
                 "sequence_number": 1,
                 "occurred_at": started_at,
-                "event_type": "SessionStarted"
+                "event_type": "SessionStarted",
+                "teaching_context_id": teaching_context_id
             },
             {
                 "event_id": Uuid::new_v4(),
@@ -1391,6 +1451,8 @@ async fn batch_route_persists_a_valid_batch() {
     assert_eq!(event_count, 3);
 
     delete_session(&pool, session_id).await;
+    delete_batch_test_context(&pool, teaching_context_id).await;
+    delete_batch_activity_relations(&pool, activity_definition_id).await;
     sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
         .bind(activity_definition_id)
         .execute(&pool)
@@ -1402,6 +1464,7 @@ async fn batch_route_persists_a_valid_batch() {
 async fn batch_route_returns_ignored_when_event_id_is_repeated() {
     let teacher_id = Uuid::new_v4();
     let (pool, router) = postgres_test_context(teacher_id).await;
+    let teaching_context_id = create_batch_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let event_id = Uuid::new_v4();
     let device_id = format!("test-http-{}", Uuid::new_v4());
@@ -1413,7 +1476,8 @@ async fn batch_route_returns_ignored_when_event_id_is_repeated() {
             "device_id": device_id,
             "sequence_number": 1,
             "occurred_at": started_at,
-            "event_type": "SessionStarted"
+            "event_type": "SessionStarted",
+            "teaching_context_id": teaching_context_id
         }]
     });
 
@@ -1439,12 +1503,14 @@ async fn batch_route_returns_ignored_when_event_id_is_repeated() {
     assert_eq!(event_count, 1);
 
     delete_session(&pool, session_id).await;
+    delete_batch_test_context(&pool, teaching_context_id).await;
 }
 
 #[tokio::test]
 async fn batch_route_returns_bad_request_and_rolls_back_invalid_batch() {
     let teacher_id = Uuid::new_v4();
     let (pool, router) = postgres_test_context(teacher_id).await;
+    let teaching_context_id = create_batch_test_context(&pool, teacher_id).await;
     let session_id = Uuid::new_v4();
     let device_id = format!("test-http-{}", Uuid::new_v4());
     let started_at = Utc::now();
@@ -1456,7 +1522,8 @@ async fn batch_route_returns_bad_request_and_rolls_back_invalid_batch() {
                 "device_id": device_id,
                 "sequence_number": 1,
                 "occurred_at": started_at,
-                "event_type": "SessionStarted"
+                "event_type": "SessionStarted",
+                "teaching_context_id": teaching_context_id
             },
             {
                 "event_id": Uuid::new_v4(),
@@ -1490,6 +1557,7 @@ async fn batch_route_returns_bad_request_and_rolls_back_invalid_batch() {
             .unwrap();
 
     assert!(!session_exists);
+    delete_batch_test_context(&pool, teaching_context_id).await;
     assert_eq!(event_count, 0);
 }
 
@@ -1551,9 +1619,10 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
         sqlx::query(
             r#"
             INSERT INTO activity_sessions
-                (id, teacher_id, state, started_at, ended_at,
+                (id, teacher_id, teaching_context_id, state, started_at, ended_at,
                  total_duration_seconds, version, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, 1, $4, $4)
+            VALUES ($1, $2, '00000000-0000-0000-0000-000000000000',
+                    $3, $4, $5, $6, 1, $4, $4)
             "#,
         )
         .bind(id)
@@ -1879,8 +1948,10 @@ async fn activity_definition_routes_enforce_permissions_and_catalog_rules() {
     sqlx::query(
         r#"
         INSERT INTO activity_sessions
-            (id, teacher_id, state, started_at, version, created_at, updated_at)
-        VALUES ($1, $2, 'Started', $3, 1, $3, $3)
+            (id, teacher_id, teaching_context_id, state, started_at, version,
+             created_at, updated_at)
+        VALUES ($1, $2, '00000000-0000-0000-0000-000000000000',
+                'Started', $3, 1, $3, $3)
         "#,
     )
     .bind(session_id)
@@ -2071,6 +2142,59 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let period_type_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO academic_period_types (code, name) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(format!("HTTP_SUG_TYPE_{unique}"))
+    .bind(format!("HTTP suggestion type {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let period_id: Uuid = sqlx::query_scalar("INSERT INTO academic_periods (code, label, academic_period_type_id, start_date, end_date) VALUES ($1, $2, $3, CURRENT_DATE - 1, CURRENT_DATE + 1) RETURNING id")
+        .bind(format!("HTTP_SUG_PERIOD_{unique}"))
+        .bind(format!("HTTP suggestion period {unique}"))
+        .bind(period_type_id).fetch_one(&pool).await.unwrap();
+    let course_id: Uuid =
+        sqlx::query_scalar("INSERT INTO courses (code, name) VALUES ($1, $2) RETURNING id")
+            .bind(format!("HTTP_SUG_COURSE_{unique}"))
+            .bind(format!("HTTP suggestion course {unique}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let group_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO groups (course_id, code, name) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(course_id)
+    .bind(format!("HTTP_SUG_GROUP_{unique}"))
+    .bind(format!("HTTP suggestion group {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let teaching_context_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO teaching_contexts (teacher_id, academic_period_id, group_id) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(teacher_id)
+    .bind(period_id)
+    .bind(group_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let foreign_context = other_teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-suggestions",
+            json!({
+                "category_id": category_id,
+                "teaching_context_id": teaching_context_id,
+                "proposed_name": "Foreign context"
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(foreign_context.status(), StatusCode::NOT_FOUND);
 
     let create_response = teacher_router
         .clone()
@@ -2079,6 +2203,7 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
             "/activity-suggestions",
             json!({
                 "category_id": category_id,
+                "teaching_context_id": teaching_context_id,
                 "proposed_name": "Suggested from HTTP",
                 "proposed_description": "HTTP lifecycle"
             }),
@@ -2089,6 +2214,10 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
     let created = response_json(create_response).await;
     let suggestion_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
     assert_eq!(created["teacher_id"], teacher_id.to_string());
+    assert_eq!(
+        created["teaching_context_id"],
+        teaching_context_id.to_string()
+    );
     assert_eq!(created["category"]["id"], category_id.to_string());
     assert_eq!(created["model"]["code"], "ADDIE");
     assert_eq!(created["status"], "Pending");
@@ -2171,6 +2300,16 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
     .await
     .unwrap();
     assert!(classified);
+    let available: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM activity_availabilities WHERE activity_id = $1 AND academic_period_id = $2 AND group_id = $3)",
+    )
+    .bind(definition_id)
+    .bind(period_id)
+    .bind(group_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(available);
 
     let cancel_response = teacher_router
         .oneshot(
@@ -2206,6 +2345,21 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
         .execute(&pool)
         .await
         .unwrap();
+    for (sql, id) in [
+        (
+            "DELETE FROM teaching_contexts WHERE id = $1",
+            teaching_context_id,
+        ),
+        ("DELETE FROM groups WHERE id = $1", group_id),
+        ("DELETE FROM courses WHERE id = $1", course_id),
+        ("DELETE FROM academic_periods WHERE id = $1", period_id),
+        (
+            "DELETE FROM academic_period_types WHERE id = $1",
+            period_type_id,
+        ),
+    ] {
+        sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+    }
 }
 
 #[tokio::test]
@@ -2218,7 +2372,13 @@ async fn activity_availability_routes_require_admin_and_support_lifecycle() {
         .connect(&database_url)
         .await
         .unwrap();
+    let teacher_id = Uuid::new_v4();
     let teacher_router = create_router(app_state(
+        pool.clone(),
+        teacher_id,
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let other_teacher_router = create_router(app_state(
         pool.clone(),
         Uuid::new_v4(),
         vec![TEACHER_PERMISSION_ID.to_string()],
@@ -2276,6 +2436,7 @@ async fn activity_availability_routes_require_admin_and_support_lifecycle() {
         "group_id": group_id
     });
     let forbidden = teacher_router
+        .clone()
         .oneshot(authenticated_json_request(
             "POST",
             "/activity-availabilities",
@@ -2297,6 +2458,44 @@ async fn activity_availability_routes_require_admin_and_support_lifecycle() {
     assert_eq!(created_response.status(), StatusCode::CREATED);
     let created = response_json(created_response).await;
     let availability_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    let context_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO teaching_contexts (teacher_id, academic_period_id, group_id) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(teacher_id)
+    .bind(period_id)
+    .bind(group_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let contextual_response = teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-definitions?teaching_context_id={context_id}&category_id={}",
+            category.0
+        )))
+        .await
+        .unwrap();
+    assert_eq!(contextual_response.status(), StatusCode::OK);
+    let contextual = response_json(contextual_response).await;
+    assert_eq!(contextual["limit"], 20);
+    assert_eq!(contextual["offset"], 0);
+    assert_eq!(contextual["items"][0]["id"], activity_id.to_string());
+    assert_eq!(
+        contextual["items"][0]["model"]["id"],
+        category.1.to_string()
+    );
+    assert_eq!(
+        contextual["items"][0]["category"]["id"],
+        category.0.to_string()
+    );
+
+    let foreign_context = other_teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-definitions?teaching_context_id={context_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(foreign_context.status(), StatusCode::FORBIDDEN);
 
     let listed = admin_router
         .clone()
@@ -2327,6 +2526,20 @@ async fn activity_availability_routes_require_admin_and_support_lifecycle() {
     assert_eq!(inactive.status(), StatusCode::OK);
     assert_eq!(response_json(inactive).await["active"], false);
 
+    let hidden = admin_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-definitions?teaching_context_id={context_id}"
+        )))
+        .await
+        .unwrap();
+    assert!(
+        response_json(hidden).await["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
     let deleted = admin_router
         .oneshot(
             Request::delete(format!("/activity-availabilities/{availability_id}"))
@@ -2338,6 +2551,11 @@ async fn activity_availability_routes_require_admin_and_support_lifecycle() {
         .unwrap();
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
 
+    sqlx::query("DELETE FROM teaching_contexts WHERE id = $1")
+        .bind(context_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM activity_catalog_entries WHERE activity_id = $1")
         .bind(activity_id)
         .execute(&pool)

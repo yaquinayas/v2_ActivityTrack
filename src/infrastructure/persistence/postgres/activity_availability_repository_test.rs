@@ -5,8 +5,14 @@ use crate::{
     application::academic::activity_availability_repository::{
         ActivityAvailabilityQuery, ActivityAvailabilityRepository, CreateActivityAvailability,
     },
+    application::activity::activity_definition_repository::{
+        ActivityDefinitionRepository, ContextualActivityDefinitionQuery,
+    },
     domain::activity::repository_error::RepositoryError,
-    infrastructure::persistence::postgres::activity_availability_repository::SqlxActivityAvailabilityRepository,
+    infrastructure::persistence::postgres::{
+        activity_availability_repository::SqlxActivityAvailabilityRepository,
+        activity_definition_repository::SqlxActivityDefinitionRepository,
+    },
 };
 
 async fn test_pool() -> PgPool {
@@ -119,6 +125,30 @@ async fn activity_availability_supports_filters_uniqueness_and_active_relations(
         .unwrap();
     assert_eq!(listed.len(), 1);
 
+    let context_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO teaching_contexts (teacher_id, academic_period_id, group_id) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(Uuid::new_v4())
+    .bind(period_id)
+    .bind(group_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let contextual = SqlxActivityDefinitionRepository::new(pool.clone())
+        .list_contextual(&ContextualActivityDefinitionQuery {
+            teaching_context_id: context_id,
+            category_id: Some(category_id),
+            search: Some(unique.clone()),
+            limit: 20,
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert_eq!(contextual.len(), 1);
+    assert_eq!(contextual[0].definition.id, activity_id);
+    assert_eq!(contextual[0].model.id, model_id);
+    assert_eq!(contextual[0].category.id, category_id);
+
     repository.set_active(created.id, false).await.unwrap();
     sqlx::query("UPDATE courses SET active = false WHERE id = $1")
         .bind(course_id)
@@ -131,6 +161,11 @@ async fn activity_availability_supports_filters_uniqueness_and_active_relations(
     );
 
     repository.delete(created.id).await.unwrap();
+    sqlx::query("DELETE FROM teaching_contexts WHERE id = $1")
+        .bind(context_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM activity_catalog_entries WHERE activity_id = $1")
         .bind(activity_id)
         .execute(&pool)

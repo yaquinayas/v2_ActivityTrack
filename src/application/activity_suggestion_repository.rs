@@ -19,6 +19,7 @@ pub struct ActivitySuggestionQuery {
 pub struct CreateActivitySuggestion {
     pub teacher_id: Uuid,
     pub category_id: Uuid,
+    pub teaching_context_id: Uuid,
     pub proposed_name: String,
     pub proposed_description: Option<String>,
 }

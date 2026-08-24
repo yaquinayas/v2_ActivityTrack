@@ -90,10 +90,14 @@ where
         }
 
         match &event.payload {
-            ActivityEventPayload::SessionStarted { capture_mode } => Ok((
+            ActivityEventPayload::SessionStarted {
+                capture_mode,
+                teaching_context_id,
+            } => Ok((
                 ActivitySession::new(
                     event.session_id,
                     teacher_id,
+                    *teaching_context_id,
                     event.occurred_at(),
                     *capture_mode,
                 ),

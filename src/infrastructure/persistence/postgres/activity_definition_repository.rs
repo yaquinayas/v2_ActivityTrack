@@ -5,8 +5,9 @@ use uuid::Uuid;
 
 use crate::{
     application::activity::activity_definition_repository::{
-        ActivityDefinitionQuery, ActivityDefinitionRepository, CreateActivityDefinition,
-        UpdateActivityDefinition,
+        ActivityDefinitionQuery, ActivityDefinitionRepository, ContextualActivityCategory,
+        ContextualActivityDefinition, ContextualActivityDefinitionQuery, ContextualActivityModel,
+        CreateActivityDefinition, UpdateActivityDefinition,
     },
     domain::activity::{
         activity_definition::ActivityDefinition, repository_error::RepositoryError,
@@ -22,6 +23,51 @@ struct ActivityDefinitionRow {
     active: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct ContextualActivityDefinitionRow {
+    id: Uuid,
+    code: String,
+    name: String,
+    description: Option<String>,
+    active: bool,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    model_id: Uuid,
+    model_code: String,
+    model_name: String,
+    category_id: Uuid,
+    category_code: String,
+    category_name: String,
+    category_sort_order: i32,
+}
+
+impl From<ContextualActivityDefinitionRow> for ContextualActivityDefinition {
+    fn from(row: ContextualActivityDefinitionRow) -> Self {
+        Self {
+            definition: ActivityDefinition {
+                id: row.id,
+                code: row.code,
+                name: row.name,
+                description: row.description,
+                active: row.active,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+            },
+            model: ContextualActivityModel {
+                id: row.model_id,
+                code: row.model_code,
+                name: row.model_name,
+            },
+            category: ContextualActivityCategory {
+                id: row.category_id,
+                code: row.category_code,
+                name: row.category_name,
+                sort_order: row.category_sort_order,
+            },
+        }
+    }
 }
 
 impl From<ActivityDefinitionRow> for ActivityDefinition {
@@ -95,6 +141,62 @@ impl ActivityDefinitionRepository for SqlxActivityDefinitionRepository {
             .await?;
 
         Ok(rows.into_iter().map(ActivityDefinition::from).collect())
+    }
+
+    async fn list_contextual(
+        &self,
+        query: &ContextualActivityDefinitionQuery,
+    ) -> Result<Vec<ContextualActivityDefinition>, RepositoryError> {
+        let rows = sqlx::query_as::<_, ContextualActivityDefinitionRow>(
+            r#"
+            SELECT activity.id, activity.code, activity.name, activity.description,
+                   activity.active, activity.created_at, activity.updated_at,
+                   model.id AS model_id, model.code AS model_code, model.name AS model_name,
+                   category.id AS category_id, category.code AS category_code,
+                   category.name AS category_name,
+                   category.sort_order AS category_sort_order
+            FROM teaching_contexts AS context
+            INNER JOIN academic_periods AS period
+                ON period.id = context.academic_period_id
+            INNER JOIN groups AS group_record ON group_record.id = context.group_id
+            INNER JOIN courses AS course ON course.id = group_record.course_id
+            INNER JOIN activity_availabilities AS availability
+                ON availability.academic_period_id = context.academic_period_id
+               AND availability.group_id = context.group_id
+            INNER JOIN activity_definitions AS activity
+                ON activity.id = availability.activity_id
+            INNER JOIN activity_catalog_entries AS entry
+                ON entry.activity_id = activity.id
+            INNER JOIN activity_categories AS category
+                ON category.id = entry.category_id AND category.model_id = entry.model_id
+            INNER JOIN pedagogical_models AS model ON model.id = entry.model_id
+            WHERE context.id = $1
+              AND ($2::uuid IS NULL OR category.id = $2)
+              AND ($3::text IS NULL
+                   OR activity.code ILIKE '%' || $3 || '%'
+                   OR activity.name ILIKE '%' || $3 || '%')
+              AND context.active = TRUE
+              AND period.active = TRUE
+              AND group_record.active = TRUE
+              AND course.active = TRUE
+              AND availability.active = TRUE
+              AND activity.active = TRUE
+              AND entry.active = TRUE
+              AND category.active = TRUE
+              AND model.active = TRUE
+            ORDER BY category.sort_order, LOWER(activity.name), activity.id
+            LIMIT $4 OFFSET $5
+            "#,
+        )
+        .bind(query.teaching_context_id)
+        .bind(query.category_id)
+        .bind(query.search.as_deref())
+        .bind(query.limit)
+        .bind(query.offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.into_iter().map(Into::into).collect())
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<ActivityDefinition>, RepositoryError> {

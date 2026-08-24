@@ -75,6 +75,7 @@ fn session_started_event(session_id: Uuid, occurred_at: chrono::DateTime<Utc>) -
         metadata: metadata(occurred_at),
         payload: ActivityEventPayload::SessionStarted {
             capture_mode: CaptureMode::Live,
+            teaching_context_id: Uuid::nil(),
         },
     }
 }

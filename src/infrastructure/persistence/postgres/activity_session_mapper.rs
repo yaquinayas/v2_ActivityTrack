@@ -13,6 +13,7 @@ pub fn session_to_row(session: &ActivitySession) -> ActivitySessionRow {
     ActivitySessionRow {
         id: session.id,
         teacher_id: session.teacher_id,
+        teaching_context_id: session.teaching_context_id,
         state: session.state.to_string(),
         capture_mode: session.capture_mode.to_string(),
         started_at: session.started_at,
@@ -70,6 +71,7 @@ pub fn session_from_rows(
     Ok(ActivitySession::rehydrate(
         session_row.id,
         session_row.teacher_id,
+        session_row.teaching_context_id,
         state,
         capture_mode,
         session_row.started_at,

@@ -75,6 +75,7 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
             SELECT
                 id,
                 teacher_id,
+                teaching_context_id,
                 state,
                 capture_mode,
                 started_at,
@@ -132,6 +133,7 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
             (
                 id,
                 teacher_id,
+                teaching_context_id,
                 state,
                 capture_mode,
                 started_at,
@@ -143,12 +145,13 @@ impl ActivitySessionRepository for SqlxActivitySessionRepository<'_, '_> {
             )
             VALUES
             (
-                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11
             )
             "#,
         )
         .bind(row.id)
         .bind(row.teacher_id)
+        .bind(row.teaching_context_id)
         .bind(row.state)
         .bind(row.capture_mode)
         .bind(row.started_at)

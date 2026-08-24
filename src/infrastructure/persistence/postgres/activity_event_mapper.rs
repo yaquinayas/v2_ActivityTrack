@@ -24,8 +24,14 @@ pub fn event_to_row(event: &ActivityEvent) -> ActivityEventRow {
 
 fn payload_to_json(payload: &ActivityEventPayload) -> Value {
     match payload {
-        ActivityEventPayload::SessionStarted { capture_mode } => {
-            json!({ "capture_mode": capture_mode.to_string() })
+        ActivityEventPayload::SessionStarted {
+            capture_mode,
+            teaching_context_id,
+        } => {
+            json!({
+                "capture_mode": capture_mode.to_string(),
+                "teaching_context_id": teaching_context_id
+            })
         }
 
         ActivityEventPayload::SessionPaused => {
