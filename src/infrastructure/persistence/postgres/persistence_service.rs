@@ -14,7 +14,8 @@ use crate::{
         course_repository::{CourseQuery, CourseRepository, CreateCourse, UpdateCourse},
         group_repository::{CreateGroup, GroupQuery, GroupRepository, UpdateGroup},
         teaching_context_repository::{
-            CreateTeachingContext, TeachingContextQuery, TeachingContextRepository,
+            CreateTeachingContext, CurrentTeachingContext, TeachingContextQuery,
+            TeachingContextRepository,
         },
     },
     application::activity::{
@@ -340,6 +341,15 @@ impl PersistenceService {
     ) -> Result<Option<TeachingContext>, RepositoryError> {
         SqlxTeachingContextRepository::new(self.pool.clone())
             .find_by_id(id)
+            .await
+    }
+
+    pub async fn list_current_teaching_contexts(
+        &self,
+        teacher_id: uuid::Uuid,
+    ) -> Result<Vec<CurrentTeachingContext>, RepositoryError> {
+        SqlxTeachingContextRepository::new(self.pool.clone())
+            .list_current_by_teacher(teacher_id)
             .await
     }
 

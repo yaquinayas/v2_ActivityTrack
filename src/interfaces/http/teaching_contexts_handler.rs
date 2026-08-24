@@ -13,8 +13,8 @@ use crate::{
         http_error::error_response,
         router::AppState,
         teaching_contexts_dto::{
-            CreateTeachingContextDto, TeachingContextDto, TeachingContextListParams,
-            TeachingContextStatusDto,
+            CreateTeachingContextDto, CurrentTeachingContextDto, CurrentTeachingContextsDto,
+            TeachingContextDto, TeachingContextListParams, TeachingContextStatusDto,
         },
     },
     presentation::middleware::auth::AuthExtractor,
@@ -38,6 +38,21 @@ pub async fn list_teaching_contexts(
             .map(TeachingContextDto::from)
             .collect(),
     ))
+}
+
+pub async fn list_my_teaching_contexts(
+    State(state): State<AppState>,
+    AuthExtractor(user): AuthExtractor,
+) -> Result<Json<CurrentTeachingContextsDto>, TeachingContextsHttpError> {
+    authorize_teacher_or_admin(&state, &user)?;
+    let contexts = state
+        .service
+        .list_current_teaching_contexts(user.user_id)
+        .await?
+        .into_iter()
+        .map(CurrentTeachingContextDto::from)
+        .collect();
+    Ok(Json(CurrentTeachingContextsDto { contexts }))
 }
 
 pub async fn get_teaching_context(
@@ -101,6 +116,19 @@ pub async fn delete_teaching_context(
 
 fn authorize_admin(state: &AppState, user: &AuthUser) -> Result<(), TeachingContextsHttpError> {
     if user.has_permission(&state.admin_permission_id) {
+        Ok(())
+    } else {
+        Err(TeachingContextsHttpError::Forbidden)
+    }
+}
+
+fn authorize_teacher_or_admin(
+    state: &AppState,
+    user: &AuthUser,
+) -> Result<(), TeachingContextsHttpError> {
+    if user.has_permission(&state.teacher_permission_id)
+        || user.has_permission(&state.admin_permission_id)
+    {
         Ok(())
     } else {
         Err(TeachingContextsHttpError::Forbidden)

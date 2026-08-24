@@ -516,6 +516,7 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
         Uuid::new_v4(),
         vec![ADMIN_PERMISSION_ID.to_string()],
     ));
+    let unauthorized_router = create_router(app_state(pool.clone(), teacher_id, Vec::new()));
     let unique = Uuid::new_v4().simple().to_string().to_uppercase();
     let period_type_id: Uuid = sqlx::query_scalar(
         "INSERT INTO academic_period_types (code, name) VALUES ($1, $2) RETURNING id",
@@ -525,12 +526,15 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
     .fetch_one(&pool)
     .await
     .unwrap();
+    let today = Utc::now().date_naive();
     let period_id: Uuid = sqlx::query_scalar(
-        "INSERT INTO academic_periods (code, label, academic_period_type_id, start_date, end_date) VALUES ($1, $2, $3, '2026-01-01', '2026-06-30') RETURNING id",
+        "INSERT INTO academic_periods (code, label, academic_period_type_id, start_date, end_date) VALUES ($1, $2, $3, $4, $5) RETURNING id",
     )
     .bind(format!("CONTEXT_HTTP_PERIOD_{unique}"))
     .bind(format!("Context HTTP period {unique}"))
     .bind(period_type_id)
+    .bind(today - Duration::days(1))
+    .bind(today + Duration::days(1))
     .fetch_one(&pool)
     .await
     .unwrap();
@@ -554,7 +558,21 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
         "group_id": group_id
     });
 
+    let unauthorized = unauthorized_router
+        .oneshot(authenticated_get("/users/me/teaching-contexts"))
+        .await
+        .unwrap();
+    assert_eq!(unauthorized.status(), StatusCode::FORBIDDEN);
+
+    let admin_access = admin_router
+        .clone()
+        .oneshot(authenticated_get("/users/me/teaching-contexts"))
+        .await
+        .unwrap();
+    assert_eq!(admin_access.status(), StatusCode::OK);
+
     let forbidden = teacher_router
+        .clone()
         .oneshot(authenticated_json_request(
             "POST",
             "/teaching-contexts",
@@ -580,6 +598,19 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
     assert_eq!(created["academic_period_id"], period_id.to_string());
     assert_eq!(created["group_id"], group_id.to_string());
 
+    let mine = teacher_router
+        .clone()
+        .oneshot(authenticated_get("/users/me/teaching-contexts"))
+        .await
+        .unwrap();
+    assert_eq!(mine.status(), StatusCode::OK);
+    let mine = response_json(mine).await;
+    assert_eq!(mine["contexts"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["contexts"][0]["id"], context_id.to_string());
+    assert_eq!(mine["contexts"][0]["period"]["id"], period_id.to_string());
+    assert_eq!(mine["contexts"][0]["course"]["id"], course_id.to_string());
+    assert_eq!(mine["contexts"][0]["group"]["id"], group_id.to_string());
+
     let listed = admin_router
         .clone()
         .oneshot(authenticated_get(&format!(
@@ -600,6 +631,18 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
         .await
         .unwrap();
     assert_eq!(inactive.status(), StatusCode::OK);
+
+    let hidden = teacher_router
+        .oneshot(authenticated_get("/users/me/teaching-contexts"))
+        .await
+        .unwrap();
+    assert_eq!(hidden.status(), StatusCode::OK);
+    assert!(
+        response_json(hidden).await["contexts"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     let deleted = admin_router
         .oneshot(

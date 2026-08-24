@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{Duration, Utc};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
@@ -53,8 +53,8 @@ async fn teaching_context_repository_supports_assignment_filters_and_active_rela
             code: format!("CONTEXT_PERIOD_{unique}"),
             label: format!("Context period {unique}"),
             academic_period_type_id: period_type.id,
-            start_date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
-            end_date: NaiveDate::from_ymd_opt(2026, 6, 30).unwrap(),
+            start_date: Utc::now().date_naive() - Duration::days(1),
+            end_date: Utc::now().date_naive() + Duration::days(1),
         })
         .await
         .unwrap();
@@ -101,7 +101,31 @@ async fn teaching_context_repository_supports_assignment_filters_and_active_rela
         .unwrap();
     assert_eq!(listed.len(), 1);
 
+    let current = repository
+        .list_current_by_teacher(teacher_id)
+        .await
+        .unwrap();
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0].id, created.id);
+    assert_eq!(current[0].period.id, period.id);
+    assert_eq!(current[0].course.id, course.id);
+    assert_eq!(current[0].group.id, group.id);
+    assert!(
+        repository
+            .list_current_by_teacher(Uuid::new_v4())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
     repository.set_active(created.id, false).await.unwrap();
+    assert!(
+        repository
+            .list_current_by_teacher(teacher_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     group_repository.set_active(group.id, false).await.unwrap();
     assert_eq!(
         repository.set_active(created.id, true).await,

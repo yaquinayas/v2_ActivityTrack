@@ -331,7 +331,7 @@ Estados:
     - COMPLETADO: entregables implementados y pruebas aprobadas.
 
 SPRINT 1 - DEFINICIÓN DEL MODELO DE CONTEXTO ACADÉMICO
-    Estado: EN IMPLEMENTACIÓN; incrementos 1 a 5 completados
+    Estado: COMPLETADO
 
     Objetivo:
     Definir las entidades base: academic_period_types, academic_periods, courses,
@@ -788,8 +788,7 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
     - ✅ Operaciones HTTP de la sección 17.1 aprobadas.
     - ✅ Validaciones de la sección 17.2 aprobadas.
     - ✅ Respuesta de contextos de la sección 17.3 aprobada.
-    - Las decisiones funcionales están cerradas. El sprint continúa EN DEFINICIÓN
-      hasta completar el diseño relacional y dividir la implementación incremental.
+    - ✅ Decisiones, diseño relacional e implementación incremental completados.
 
 
 16. CRITERIO PARA ACTIVE, ESTADO Y ELIMINACIÓN
@@ -1845,10 +1844,9 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
 
 24. ESTADO CONSOLIDADO DE DEFINICIÓN
 
-    Sprint 1 - EN IMPLEMENTACIÓN
+    Sprint 1 - COMPLETADO
         - Decisiones funcionales aprobadas.
-        - Incrementos 1 a 5 implementados y validados.
-        - Pendiente GET /users/me/teaching-contexts.
+        - Incrementos 1 a 6 implementados y validados.
 
     Sprint 2 - DEFINICIÓN FUNCIONAL COMPLETADA
         - Modelo pedagógico genérico y catálogo inicial ADDIE aprobados.
@@ -1872,12 +1870,8 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Ejecución condicionada a mediciones y volumen representativo.
 
 24.1. Siguiente paso
-    - Diseñar el DDL definitivo del Sprint 1 sin modificar todavía el esquema.
-    - Dividir Sprint 1 en incrementos pequeños por recurso.
-    - Para cada incremento definir archivos afectados, contratos, endpoints y
-      pruebas antes de implementar.
-    - Comenzar por academic_period_types, continuar con academic_periods, courses,
-      groups y finalizar con teaching_contexts.
+    - Dividir el Sprint 2 en incrementos pequeños por recurso antes de implementar.
+    - Mantener el flujo de cambio incremental, cargo check y suite completa.
 
 24.2. Avance técnico del Sprint 1
 
@@ -1943,4 +1937,17 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ Pruebas DTO, PostgreSQL y HTTP.
         - ✅ cargo check --tests.
         - ✅ cargo test -- --test-threads=1: 101 aprobados, 0 fallidos.
-    ⬜ Incremento 6 - GET /users/me/teaching-contexts.
+    ✅ Incremento 6 - GET /users/me/teaching-contexts
+        - ✅ teacher_id se obtiene exclusivamente desde JWT sub.
+        - ✅ Acceso para teacher o admin; otros permisos reciben HTTP 403.
+        - ✅ Devuelve únicamente contextos activos y vigentes del usuario.
+        - ✅ Exige periodo, curso y grupo activos.
+        - ✅ Incluye periodo, curso y grupo anidados en la respuesta.
+        - ✅ Incluye todos los periodos vigentes cuando existen superposiciones.
+        - ✅ Orden por course.name, group.code y period.start_date.
+        - ✅ Consulta sin paginación según la decisión aprobada.
+        - ✅ Pruebas PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 101 aprobados, 0 fallidos.
+
+    ✅ Sprint 1 completado.

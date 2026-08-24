@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     application::academic::teaching_context_repository::{
-        CreateTeachingContext, TeachingContextQuery,
+        CreateTeachingContext, CurrentTeachingContext, TeachingContextQuery,
     },
     domain::academic::teaching_context::TeachingContext,
 };
@@ -90,6 +90,67 @@ impl From<TeachingContext> for TeachingContextDto {
             active: context.active,
             created_at: context.created_at,
             updated_at: context.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct CurrentTeachingContextsDto {
+    pub contexts: Vec<CurrentTeachingContextDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CurrentTeachingContextDto {
+    pub id: Uuid,
+    pub period: CurrentTeachingContextPeriodDto,
+    pub course: CurrentTeachingContextCourseDto,
+    pub group: CurrentTeachingContextGroupDto,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CurrentTeachingContextPeriodDto {
+    pub id: Uuid,
+    pub code: String,
+    pub label: String,
+    pub start_date: chrono::NaiveDate,
+    pub end_date: chrono::NaiveDate,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CurrentTeachingContextCourseDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CurrentTeachingContextGroupDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+}
+
+impl From<CurrentTeachingContext> for CurrentTeachingContextDto {
+    fn from(context: CurrentTeachingContext) -> Self {
+        Self {
+            id: context.id,
+            period: CurrentTeachingContextPeriodDto {
+                id: context.period.id,
+                code: context.period.code,
+                label: context.period.label,
+                start_date: context.period.start_date,
+                end_date: context.period.end_date,
+            },
+            course: CurrentTeachingContextCourseDto {
+                id: context.course.id,
+                code: context.course.code,
+                name: context.course.name,
+            },
+            group: CurrentTeachingContextGroupDto {
+                id: context.group.id,
+                code: context.group.code,
+                name: context.group.name,
+            },
         }
     }
 }

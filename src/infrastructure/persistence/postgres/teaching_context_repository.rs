@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use crate::{
     application::academic::teaching_context_repository::{
-        CreateTeachingContext, TeachingContextQuery, TeachingContextRepository,
+        CreateTeachingContext, CurrentTeachingContext, CurrentTeachingContextCourse,
+        CurrentTeachingContextGroup, CurrentTeachingContextPeriod, TeachingContextQuery,
+        TeachingContextRepository,
     },
     domain::{
         academic::teaching_context::TeachingContext, activity::repository_error::RepositoryError,
@@ -21,6 +23,47 @@ struct TeachingContextRow {
     active: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct CurrentTeachingContextRow {
+    context_id: Uuid,
+    period_id: Uuid,
+    period_code: String,
+    period_label: String,
+    period_start_date: chrono::NaiveDate,
+    period_end_date: chrono::NaiveDate,
+    course_id: Uuid,
+    course_code: String,
+    course_name: String,
+    group_id: Uuid,
+    group_code: String,
+    group_name: String,
+}
+
+impl From<CurrentTeachingContextRow> for CurrentTeachingContext {
+    fn from(row: CurrentTeachingContextRow) -> Self {
+        Self {
+            id: row.context_id,
+            period: CurrentTeachingContextPeriod {
+                id: row.period_id,
+                code: row.period_code,
+                label: row.period_label,
+                start_date: row.period_start_date,
+                end_date: row.period_end_date,
+            },
+            course: CurrentTeachingContextCourse {
+                id: row.course_id,
+                code: row.course_code,
+                name: row.course_name,
+            },
+            group: CurrentTeachingContextGroup {
+                id: row.group_id,
+                code: row.group_code,
+                name: row.group_name,
+            },
+        }
+    }
 }
 
 impl From<TeachingContextRow> for TeachingContext {
@@ -136,6 +179,40 @@ impl TeachingContextRepository for SqlxTeachingContextRepository {
             .fetch_optional(&self.pool)
             .await?;
         Ok(row.map(TeachingContext::from))
+    }
+
+    async fn list_current_by_teacher(
+        &self,
+        teacher_id: Uuid,
+    ) -> Result<Vec<CurrentTeachingContext>, RepositoryError> {
+        let rows = sqlx::query_as::<_, CurrentTeachingContextRow>(
+            r#"
+            SELECT context.id AS context_id,
+                   period.id AS period_id, period.code AS period_code,
+                   period.label AS period_label, period.start_date AS period_start_date,
+                   period.end_date AS period_end_date,
+                   course.id AS course_id, course.code AS course_code,
+                   course.name AS course_name,
+                   group_record.id AS group_id, group_record.code AS group_code,
+                   group_record.name AS group_name
+            FROM teaching_contexts AS context
+            INNER JOIN academic_periods AS period
+                ON period.id = context.academic_period_id
+            INNER JOIN groups AS group_record ON group_record.id = context.group_id
+            INNER JOIN courses AS course ON course.id = group_record.course_id
+            WHERE context.teacher_id = $1
+              AND context.active = TRUE
+              AND period.active = TRUE
+              AND group_record.active = TRUE
+              AND course.active = TRUE
+              AND CURRENT_DATE BETWEEN period.start_date AND period.end_date
+            ORDER BY course.name, group_record.code, period.start_date, context.id
+            "#,
+        )
+        .bind(teacher_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(CurrentTeachingContext::from).collect())
     }
 
     async fn create(
