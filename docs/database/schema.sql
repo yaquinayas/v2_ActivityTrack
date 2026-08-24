@@ -219,3 +219,28 @@ CREATE UNIQUE INDEX uq_courses_code_ci
 
 CREATE INDEX idx_courses_active
     ON public.courses (active);
+
+
+-- public.groups definition
+
+CREATE TABLE public.groups (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	course_id uuid NOT NULL,
+	code varchar(100) NOT NULL,
+	name varchar(255) NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT groups_pkey PRIMARY KEY (id),
+	CONSTRAINT fk_groups_course FOREIGN KEY (course_id)
+		REFERENCES public.courses(id)
+);
+
+CREATE UNIQUE INDEX uq_groups_course_code_ci
+    ON public.groups (course_id, LOWER(code));
+
+CREATE INDEX idx_groups_course
+    ON public.groups (course_id);
+
+CREATE INDEX idx_groups_active
+    ON public.groups (active);

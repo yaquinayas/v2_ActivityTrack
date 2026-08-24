@@ -40,6 +40,9 @@ use crate::{
             create_course, delete_course, get_course, list_courses, set_course_status,
             update_course,
         },
+        groups_handler::{
+            create_group, delete_group, get_group, list_groups, set_group_status, update_group,
+        },
         http_error::error_response,
         onboarding_handler::{get_my_onboarding, update_my_onboarding},
     },
@@ -134,6 +137,12 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
             get(get_course).put(update_course).delete(delete_course),
         )
         .route("/courses/{id}/status", patch(set_course_status))
+        .route("/groups", get(list_groups).post(create_group))
+        .route(
+            "/groups/{id}",
+            get(get_group).put(update_group).delete(delete_group),
+        )
+        .route("/groups/{id}/status", patch(set_group_status))
         .route("/activity-events/batch", post(process_activity_events))
         .route(
             "/activity-definitions",

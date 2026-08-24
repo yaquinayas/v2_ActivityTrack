@@ -378,6 +378,123 @@ async fn course_routes_apply_permissions_crud_and_active_filtering() {
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
 }
 
+#[tokio::test]
+async fn group_routes_require_course_and_apply_permissions_and_active_filtering() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Could not connect to the PostgreSQL test database");
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let course_id: Uuid =
+        sqlx::query_scalar("INSERT INTO courses (code, name) VALUES ($1, $2) RETURNING id")
+            .bind(format!("GROUP_HTTP_COURSE_{unique}"))
+            .bind(format!("Group HTTP course {unique}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    let missing_course_filter = teacher_router
+        .clone()
+        .oneshot(authenticated_get("/groups"))
+        .await
+        .unwrap();
+    assert_eq!(missing_course_filter.status(), StatusCode::BAD_REQUEST);
+
+    let forbidden = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/groups",
+            json!({ "course_id": course_id, "code": "A", "name": "Group A" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/groups",
+            json!({ "course_id": course_id, "code": "a", "name": "Group A" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created_response.status(), StatusCode::CREATED);
+    let created = response_json(created_response).await;
+    let group_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["code"], "A");
+    assert_eq!(created["course_id"], course_id.to_string());
+
+    let updated = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PUT",
+            &format!("/groups/{group_id}"),
+            json!({ "code": "B", "name": "Group B" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(updated.status(), StatusCode::OK);
+
+    let inactive = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/groups/{group_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(inactive.status(), StatusCode::OK);
+
+    let teacher_list = teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/groups?course_id={course_id}&active=false"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(teacher_list.status(), StatusCode::OK);
+    assert!(
+        response_json(teacher_list)
+            .await
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    let deleted = admin_router
+        .oneshot(
+            Request::delete(format!("/groups/{group_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+    sqlx::query("DELETE FROM courses WHERE id = $1")
+        .bind(course_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
 impl TokenValidator for TestTokenValidator {
     fn validate(&self, token: &str) -> Result<AuthUser, AuthError> {
         if token == VALID_TOKEN {

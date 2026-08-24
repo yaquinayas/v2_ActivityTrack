@@ -12,6 +12,7 @@ use crate::{
             UpdateAcademicPeriodType,
         },
         course_repository::{CourseQuery, CourseRepository, CreateCourse, UpdateCourse},
+        group_repository::{CreateGroup, GroupQuery, GroupRepository, UpdateGroup},
     },
     application::activity::{
         activity_definition_repository::{
@@ -35,7 +36,7 @@ use crate::{
     domain::{
         academic::academic_period::AcademicPeriod,
         academic::academic_period_type::AcademicPeriodType, academic::course::Course,
-        activity::activity_definition::ActivityDefinition,
+        academic::group::Group, activity::activity_definition::ActivityDefinition,
     },
     domain::{
         activity::repository_error::RepositoryError, activity_suggestion::ActivitySuggestion,
@@ -49,7 +50,8 @@ use crate::{
         activity_session_query_repository::SqlxActivitySessionQueryRepository,
         activity_session_repository::SqlxActivitySessionRepository,
         activity_suggestion_repository::SqlxActivitySuggestionRepository,
-        course_repository::SqlxCourseRepository, onboarding_repository::SqlxOnboardingRepository,
+        course_repository::SqlxCourseRepository, group_repository::SqlxGroupRepository,
+        onboarding_repository::SqlxOnboardingRepository,
     },
 };
 
@@ -274,6 +276,48 @@ impl PersistenceService {
         SqlxCourseRepository::new(self.pool.clone())
             .delete(id)
             .await
+    }
+
+    pub async fn list_groups(&self, query: &GroupQuery) -> Result<Vec<Group>, RepositoryError> {
+        SqlxGroupRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_group(&self, id: uuid::Uuid) -> Result<Option<Group>, RepositoryError> {
+        SqlxGroupRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn create_group(&self, command: &CreateGroup) -> Result<Group, RepositoryError> {
+        SqlxGroupRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn update_group(
+        &self,
+        id: uuid::Uuid,
+        command: &UpdateGroup,
+    ) -> Result<Group, RepositoryError> {
+        SqlxGroupRepository::new(self.pool.clone())
+            .update(id, command)
+            .await
+    }
+
+    pub async fn set_group_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<Group, RepositoryError> {
+        SqlxGroupRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_group(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
+        SqlxGroupRepository::new(self.pool.clone()).delete(id).await
     }
 
     pub async fn list_activity_definitions(

@@ -13,6 +13,8 @@ pub mod activity_suggestions_handler;
 pub mod courses_dto;
 pub mod courses_handler;
 pub mod extractors;
+pub mod groups_dto;
+pub mod groups_handler;
 pub mod http_error;
 pub mod onboarding_dto;
 pub mod onboarding_handler;
@@ -38,6 +40,9 @@ mod activity_suggestions_dto_test;
 
 #[cfg(test)]
 mod courses_dto_test;
+
+#[cfg(test)]
+mod groups_dto_test;
 
 #[cfg(test)]
 mod onboarding_dto_test;

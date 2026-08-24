@@ -1916,6 +1916,18 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ cargo check --tests.
         - ✅ cargo test -- --test-threads=1: 93 aprobados, 0 fallidos.
 
-    ⬜ Incremento 4 - groups.
+    ✅ Incremento 4 - groups
+        - ✅ DDL con foreign key a courses.
+        - ✅ UNIQUE (course_id, code) case-insensitive.
+        - ✅ Entidad de Domain y contrato de Application.
+        - ✅ Repositorio PostgreSQL con validación de curso activo.
+        - ✅ course_id inmutable después de crear el grupo.
+        - ✅ PersistenceService, DTOs, handlers y rutas CRUD/status.
+        - ✅ GET /groups exige course_id.
+        - ✅ Lectura teacher/admin y administración exclusiva de admin.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 97 aprobados, 0 fallidos.
+
     ⬜ Incremento 5 - teaching_contexts.
     ⬜ Incremento 6 - GET /users/me/teaching-contexts.

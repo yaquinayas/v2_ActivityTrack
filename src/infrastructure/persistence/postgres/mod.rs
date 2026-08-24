@@ -8,6 +8,7 @@ pub mod activity_session_query_repository;
 pub mod activity_session_repository;
 pub mod activity_suggestion_repository;
 pub mod course_repository;
+pub mod group_repository;
 pub mod models;
 pub mod onboarding_repository;
 pub mod persistence_service;
@@ -23,6 +24,9 @@ mod academic_period_type_repository_test;
 
 #[cfg(test)]
 mod course_repository_test;
+
+#[cfg(test)]
+mod group_repository_test;
 
 #[cfg(test)]
 mod activity_session_query_repository_test;
