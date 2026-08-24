@@ -365,7 +365,7 @@ SPRINT 2 - MODELO PEDAGÓGICO ADDIE Y CATEGORÍAS
     - Las categorías quedan ordenadas y activas
 
 SPRINT 3 - ASOCIACIÓN DE ACTIVIDADES A CATEGORÍAS
-    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+    Estado: COMPLETADO
 
     Objetivo:
     Conectar el catálogo de actividades existentes con la jerarquía ADDIE.
@@ -1853,11 +1853,13 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - pedagogical_models y activity_categories implementados y validados.
         - Modelo y cinco categorías base ADDIE cargados.
 
-    Sprint 3 - DEFINICIÓN FUNCIONAL COMPLETADA
+    Sprint 3 - COMPLETADO
         - Clasificación obligatoria y única por actividad aprobada.
+        - Catálogo, creación transaccional y sugerencias implementados y validados.
 
-    Sprint 4 - DEFINICIÓN FUNCIONAL COMPLETADA
+    Sprint 4 - EN IMPLEMENTACIÓN
         - Disponibilidad restrictiva por periodo/grupo aprobada.
+        - Incremento 1 de administración de disponibilidades implementado.
 
     Sprint 5 - FUERA DEL ALCANCE DE ESTE REPOSITORIO
         - La UX será implementada en el frontend.
@@ -1872,7 +1874,8 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Ejecución condicionada a mediciones y volumen representativo.
 
 24.1. Siguiente paso
-    - Dividir el Sprint 3 en incrementos pequeños antes de implementar.
+    - Implementar la consulta contextual de actividades mediante
+      teaching_context_id y category_id.
     - Mantener el flujo de cambio incremental, cargo check y suite completa.
 
 24.2. Avance técnico del Sprint 1
@@ -1990,3 +1993,84 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ cargo test -- --test-threads=1: 110 aprobados, 0 fallidos.
 
     ✅ Sprint 2 completado.
+
+24.4. Avance técnico del Sprint 3
+
+    ✅ Incremento 1 - activity_catalog_entries
+        - ✅ DDL con foreign keys a actividad, modelo y categoría.
+        - ✅ Foreign key compuesta garantiza que la categoría pertenece al modelo.
+        - ✅ UNIQUE (activity_id) impide más de una clasificación por actividad.
+        - ✅ Identidad inmutable; no existe PUT.
+        - ✅ Creación y reactivación validan actividad, modelo y categoría activos.
+        - ✅ Consulta efectiva exige asociación, actividad, modelo y categoría activos.
+        - ✅ Respuesta anidada con actividad, modelo y categoría.
+        - ✅ Filtros administrativos y orden por activity.name.
+        - ✅ Endpoints GET, POST, PATCH /status y DELETE.
+        - ✅ Permisos teacher/admin y mutaciones exclusivas de admin.
+        - ✅ Pruebas PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 112 aprobados, 0 fallidos.
+
+    ✅ Incremento 2 - creación transaccional de actividad y clasificación
+        - ✅ POST /activity-definitions exige category_id.
+        - ✅ model_id se obtiene desde activity_categories.
+        - ✅ Categoría y modelo deben existir y estar activos.
+        - ✅ ActivityDefinition y ActivityCatalogEntry se crean en una transacción.
+        - ✅ Error de categoría o clasificación revierte la actividad completa.
+        - ✅ Contrato HTTP y pruebas existentes ajustados.
+        - ✅ Dependencias de datos de desarrollo auditadas antes de limpiar.
+        - ✅ Limpieza ejecutada: 13 sesiones, 49 eventos, 22 segmentos y
+          6 actividades antiguas sin clasificación.
+        - ✅ Verificación posterior: 0 actividades sin clasificación.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 112 aprobados, 0 fallidos.
+    ✅ Incremento 3 - category_id y clasificación transaccional en sugerencias
+        - ✅ Subetapa 3A: category_id obligatorio agregado a esquema, Domain,
+          Application, persistencia y HTTP.
+        - ✅ Creación valida categoría y modelo activos.
+        - ✅ Única sugerencia antigua sin categoría auditada y eliminada.
+        - ✅ Suite intermedia: 112 aprobados, 0 fallidos.
+        - ✅ Subetapa 3B: aprobación transaccional con ActivityCatalogEntry y
+          respuesta enriquecida con categoría/modelo.
+        - ✅ La aprobación valida nuevamente categoría y modelo activos.
+        - ✅ Actividad, clasificación y sugerencia se actualizan en una transacción.
+        - ✅ La cancelación elimina clasificación y actividad cuando no tienen uso.
+        - ✅ Rollback verificado ante código duplicado y categoría inactiva.
+
+    ✅ Incremento 4 - validación conjunta y cierre del Sprint 3
+        - ✅ 0 actividades sin clasificación en PostgreSQL.
+        - ✅ 0 sugerencias sin categoría en PostgreSQL.
+        - ✅ Respuestas de sugerencias incluyen categoría y modelo.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 113 aprobados, 0 fallidos.
+
+    ✅ Sprint 3 completado.
+
+24.5. Avance técnico del Sprint 4
+
+    ✅ Incremento 1 - activity_availabilities
+        - ✅ DDL con activity_id, academic_period_id, group_id, active y
+          timestamps.
+        - ✅ UNIQUE (activity_id, academic_period_id, group_id).
+        - ✅ Entidad de Domain y contrato de Application.
+        - ✅ Repositorio PostgreSQL y PersistenceService.
+        - ✅ Creación y reactivación exigen actividad, clasificación, modelo,
+          categoría, periodo, grupo y curso activos.
+        - ✅ Filtros por actividad, periodo, curso, grupo y estado.
+        - ✅ Endpoints GET, POST, PATCH /status y DELETE.
+        - ✅ Operaciones disponibles exclusivamente para admin.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 117 aprobados, 0 fallidos.
+
+    ⬜ Incremento 2 - consulta contextual de activity_definitions
+        - ⬜ teaching_context_id obligatorio para consulta contextual.
+        - ⬜ category_id opcional y orden por categoría/actividad.
+        - ⬜ Validación de pertenencia del contexto para teacher.
+        - ⬜ Respuesta compatible enriquecida con modelo y categoría.
+
+    ⬜ Incremento 3 - teaching_context_id en sugerencias
+        - ⬜ Validar pertenencia y vigencia del contexto al crear.
+        - ⬜ Crear activity_availability durante la aprobación transaccional.
+
+    ⬜ Incremento 4 - validación conjunta y cierre del Sprint 4

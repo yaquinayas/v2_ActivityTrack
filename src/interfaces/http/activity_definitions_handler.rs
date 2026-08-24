@@ -154,6 +154,9 @@ impl From<RepositoryError> for ActivityDefinitionsHttpError {
             RepositoryError::EntityInUse => Self::Conflict(
                 "The activity definition is referenced by historical records.".to_string(),
             ),
+            RepositoryError::InactiveReference => Self::Conflict(
+                "The activity category and pedagogical model must be active.".to_string(),
+            ),
             error => {
                 tracing::error!("Activity definition operation failed: {error}");
                 Self::Repository

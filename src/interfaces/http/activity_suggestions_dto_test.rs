@@ -30,7 +30,9 @@ fn suggestion_list_params_force_teacher_scope_and_validate_filters() {
 
 #[test]
 fn suggestion_create_normalizes_fields_and_rejects_empty_name() {
+    let category_id = Uuid::new_v4();
     let command = CreateActivitySuggestionDto {
+        category_id,
         proposed_name: "  New activity  ".to_string(),
         proposed_description: Some("   ".to_string()),
     }
@@ -38,9 +40,11 @@ fn suggestion_create_normalizes_fields_and_rejects_empty_name() {
     .unwrap();
     assert_eq!(command.proposed_name, "New activity");
     assert_eq!(command.proposed_description, None);
+    assert_eq!(command.category_id, category_id);
 
     assert!(
         CreateActivitySuggestionDto {
+            category_id,
             proposed_name: " ".to_string(),
             proposed_description: None,
         }

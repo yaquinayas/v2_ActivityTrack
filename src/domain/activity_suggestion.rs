@@ -50,6 +50,12 @@ impl TryFrom<&str> for ActivitySuggestionStatus {
 pub struct ActivitySuggestion {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub category_id: Uuid,
+    pub category_code: String,
+    pub category_name: String,
+    pub model_id: Uuid,
+    pub model_code: String,
+    pub model_name: String,
     pub proposed_name: String,
     pub proposed_description: Option<String>,
     pub status: ActivitySuggestionStatus,

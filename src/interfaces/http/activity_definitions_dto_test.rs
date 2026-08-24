@@ -45,10 +45,12 @@ fn list_params_preserve_admin_filter_and_reject_invalid_pagination() {
 
 #[test]
 fn create_dto_validates_and_normalizes_catalog_fields() {
+    let category_id = uuid::Uuid::new_v4();
     let command = CreateActivityDefinitionDto {
         code: "  COURSE_PLANNING-1  ".to_string(),
         name: "  Course planning  ".to_string(),
         description: Some("   ".to_string()),
+        category_id,
     }
     .into_command()
     .unwrap();
@@ -56,11 +58,13 @@ fn create_dto_validates_and_normalizes_catalog_fields() {
     assert_eq!(command.code, "COURSE_PLANNING-1");
     assert_eq!(command.name, "Course planning");
     assert_eq!(command.description, None);
+    assert_eq!(command.category_id, category_id);
 
     let invalid_code = CreateActivityDefinitionDto {
         code: "lowercase".to_string(),
         name: "Valid name".to_string(),
         description: None,
+        category_id,
     };
     assert!(invalid_code.into_command().is_err());
 
@@ -68,6 +72,7 @@ fn create_dto_validates_and_normalizes_catalog_fields() {
         code: "VALID_CODE".to_string(),
         name: "   ".to_string(),
         description: None,
+        category_id,
     };
     assert!(invalid_name.into_command().is_err());
 }

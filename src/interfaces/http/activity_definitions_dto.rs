@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     application::activity::activity_definition_repository::{
-        ActivityDefinitionQuery, CreateActivityDefinition, UpdateActivityDefinition,
+        ActivityDefinitionQuery, CreateClassifiedActivityDefinition, UpdateActivityDefinition,
     },
     domain::activity::activity_definition::ActivityDefinition,
 };
@@ -58,15 +58,17 @@ pub struct CreateActivityDefinitionDto {
     pub code: String,
     pub name: String,
     pub description: Option<String>,
+    pub category_id: Uuid,
 }
 
 impl CreateActivityDefinitionDto {
-    pub fn into_command(self) -> Result<CreateActivityDefinition, String> {
+    pub fn into_command(self) -> Result<CreateClassifiedActivityDefinition, String> {
         let (code, name, description) = validate_fields(self.code, self.name, self.description)?;
-        Ok(CreateActivityDefinition {
+        Ok(CreateClassifiedActivityDefinition {
             code,
             name,
             description,
+            category_id: self.category_id,
         })
     }
 }

@@ -2,6 +2,10 @@ pub mod academic_period_types_dto;
 pub mod academic_period_types_handler;
 pub mod academic_periods_dto;
 pub mod academic_periods_handler;
+pub mod activity_availabilities_dto;
+pub mod activity_availabilities_handler;
+pub mod activity_catalog_entries_dto;
+pub mod activity_catalog_entries_handler;
 pub mod activity_categories_dto;
 pub mod activity_categories_handler;
 pub mod activity_definitions_dto;
@@ -28,6 +32,8 @@ pub mod teaching_contexts_handler;
 
 #[cfg(test)]
 mod academic_period_types_dto_test;
+#[cfg(test)]
+mod activity_availabilities_dto_test;
 #[cfg(test)]
 mod activity_categories_dto_test;
 

@@ -24,6 +24,15 @@ use crate::{
             create_academic_period, delete_academic_period, get_academic_period,
             list_academic_periods, set_academic_period_status, update_academic_period,
         },
+        activity_availabilities_handler::{
+            create_activity_availability, delete_activity_availability, get_activity_availability,
+            list_activity_availabilities, set_activity_availability_status,
+        },
+        activity_catalog_entries_handler::{
+            create_activity_catalog_entry, delete_activity_catalog_entry,
+            get_activity_catalog_entry, list_activity_catalog_entries,
+            set_activity_catalog_entry_status,
+        },
         activity_categories_handler::{
             create_activity_category, delete_activity_category, get_activity_category,
             list_activity_categories, set_activity_category_status, update_activity_category,
@@ -198,6 +207,30 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
         .route(
             "/activity-categories/{id}/status",
             patch(set_activity_category_status),
+        )
+        .route(
+            "/activity-catalog-entries",
+            get(list_activity_catalog_entries).post(create_activity_catalog_entry),
+        )
+        .route(
+            "/activity-catalog-entries/{id}",
+            get(get_activity_catalog_entry).delete(delete_activity_catalog_entry),
+        )
+        .route(
+            "/activity-catalog-entries/{id}/status",
+            patch(set_activity_catalog_entry_status),
+        )
+        .route(
+            "/activity-availabilities",
+            get(list_activity_availabilities).post(create_activity_availability),
+        )
+        .route(
+            "/activity-availabilities/{id}",
+            get(get_activity_availability).delete(delete_activity_availability),
+        )
+        .route(
+            "/activity-availabilities/{id}/status",
+            patch(set_activity_availability_status),
         )
         .route("/activity-events/batch", post(process_activity_events))
         .route(

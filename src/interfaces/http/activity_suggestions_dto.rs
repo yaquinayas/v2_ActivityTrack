@@ -61,6 +61,7 @@ impl ActivitySuggestionListParams {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateActivitySuggestionDto {
+    pub category_id: Uuid,
     pub proposed_name: String,
     pub proposed_description: Option<String>,
 }
@@ -71,6 +72,7 @@ impl CreateActivitySuggestionDto {
             validate_suggestion_fields(self.proposed_name, self.proposed_description)?;
         Ok(CreateActivitySuggestion {
             teacher_id,
+            category_id: self.category_id,
             proposed_name: name,
             proposed_description: description,
         })
@@ -144,6 +146,8 @@ impl ReviewActivitySuggestionDto {
 pub struct ActivitySuggestionDto {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub category: ActivitySuggestionResourceDto,
+    pub model: ActivitySuggestionResourceDto,
     pub proposed_name: String,
     pub proposed_description: Option<String>,
     pub status: String,
@@ -160,6 +164,16 @@ impl From<ActivitySuggestion> for ActivitySuggestionDto {
         Self {
             id: suggestion.id,
             teacher_id: suggestion.teacher_id,
+            category: ActivitySuggestionResourceDto {
+                id: suggestion.category_id,
+                code: suggestion.category_code,
+                name: suggestion.category_name,
+            },
+            model: ActivitySuggestionResourceDto {
+                id: suggestion.model_id,
+                code: suggestion.model_code,
+                name: suggestion.model_name,
+            },
             proposed_name: suggestion.proposed_name,
             proposed_description: suggestion.proposed_description,
             status: suggestion.status.to_string(),
@@ -171,6 +185,13 @@ impl From<ActivitySuggestion> for ActivitySuggestionDto {
             updated_at: suggestion.updated_at,
         }
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ActivitySuggestionResourceDto {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
 }
 
 fn validate_suggestion_fields(

@@ -100,6 +100,7 @@ CREATE TABLE public.activity_definitions (
 CREATE TABLE activity_suggestions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     teacher_id UUID NOT NULL,
+    category_id UUID NOT NULL,
     proposed_name VARCHAR(255) NOT NULL,
     proposed_description TEXT,
     status VARCHAR(30) NOT NULL DEFAULT 'Pending',
@@ -340,3 +341,70 @@ CROSS JOIN (
 ) AS seed(code, name, sort_order)
 WHERE LOWER(model.code) = 'addie'
 ON CONFLICT DO NOTHING;
+
+-- public.activity_catalog_entries definition
+
+CREATE TABLE public.activity_catalog_entries (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	activity_id uuid NOT NULL,
+	model_id uuid NOT NULL,
+	category_id uuid NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT activity_catalog_entries_pkey PRIMARY KEY (id),
+	CONSTRAINT uq_activity_catalog_entries_activity UNIQUE (activity_id),
+	CONSTRAINT fk_activity_catalog_entries_activity FOREIGN KEY (activity_id)
+		REFERENCES public.activity_definitions(id),
+	CONSTRAINT fk_activity_catalog_entries_model FOREIGN KEY (model_id)
+		REFERENCES public.pedagogical_models(id),
+	CONSTRAINT fk_activity_catalog_entries_category_model
+		FOREIGN KEY (category_id, model_id)
+		REFERENCES public.activity_categories(id, model_id)
+);
+
+CREATE INDEX idx_activity_catalog_entries_model
+    ON public.activity_catalog_entries (model_id);
+
+CREATE INDEX idx_activity_catalog_entries_category
+    ON public.activity_catalog_entries (category_id);
+
+CREATE INDEX idx_activity_catalog_entries_active
+    ON public.activity_catalog_entries (active);
+
+ALTER TABLE public.activity_suggestions
+ADD CONSTRAINT fk_activity_suggestions_category
+FOREIGN KEY (category_id) REFERENCES public.activity_categories(id);
+
+CREATE INDEX idx_activity_suggestions_category
+    ON public.activity_suggestions (category_id);
+
+-- public.activity_availabilities definition
+
+CREATE TABLE public.activity_availabilities (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	activity_id uuid NOT NULL,
+	academic_period_id uuid NOT NULL,
+	group_id uuid NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT activity_availabilities_pkey PRIMARY KEY (id),
+	CONSTRAINT uq_activity_availabilities_activity_period_group
+		UNIQUE (activity_id, academic_period_id, group_id),
+	CONSTRAINT fk_activity_availabilities_activity FOREIGN KEY (activity_id)
+		REFERENCES public.activity_definitions(id),
+	CONSTRAINT fk_activity_availabilities_period FOREIGN KEY (academic_period_id)
+		REFERENCES public.academic_periods(id),
+	CONSTRAINT fk_activity_availabilities_group FOREIGN KEY (group_id)
+		REFERENCES public.groups(id)
+);
+
+CREATE INDEX idx_activity_availabilities_activity
+    ON public.activity_availabilities (activity_id);
+CREATE INDEX idx_activity_availabilities_period
+    ON public.activity_availabilities (academic_period_id);
+CREATE INDEX idx_activity_availabilities_group
+    ON public.activity_availabilities (group_id);
+CREATE INDEX idx_activity_availabilities_active
+    ON public.activity_availabilities (active);

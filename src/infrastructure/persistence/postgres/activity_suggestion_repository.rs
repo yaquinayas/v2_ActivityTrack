@@ -18,6 +18,12 @@ use crate::{
 struct ActivitySuggestionRow {
     id: Uuid,
     teacher_id: Uuid,
+    category_id: Uuid,
+    category_code: String,
+    category_name: String,
+    model_id: Uuid,
+    model_code: String,
+    model_name: String,
     proposed_name: String,
     proposed_description: Option<String>,
     status: String,
@@ -36,6 +42,12 @@ impl TryFrom<ActivitySuggestionRow> for ActivitySuggestion {
         Ok(Self {
             id: row.id,
             teacher_id: row.teacher_id,
+            category_id: row.category_id,
+            category_code: row.category_code,
+            category_name: row.category_name,
+            model_id: row.model_id,
+            model_code: row.model_code,
+            model_name: row.model_name,
             proposed_name: row.proposed_name,
             proposed_description: row.proposed_description,
             status: ActivitySuggestionStatus::try_from(row.status.as_str())
@@ -58,13 +70,50 @@ impl SqlxActivitySuggestionRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    async fn validate_active_category(&self, category_id: Uuid) -> Result<(), RepositoryError> {
+        let states = sqlx::query_as::<_, (bool, bool)>(
+            r#"
+            SELECT category.active, model.active
+            FROM activity_categories AS category
+            INNER JOIN pedagogical_models AS model ON model.id = category.model_id
+            WHERE category.id = $1
+            "#,
+        )
+        .bind(category_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        match states {
+            Some((true, true)) => Ok(()),
+            Some(_) => Err(RepositoryError::InactiveReference),
+            None => Err(RepositoryError::NotFound),
+        }
+    }
 }
 
 const COLUMNS: &str = r#"
-    id, teacher_id, proposed_name, proposed_description, status,
-    review_comment, reviewed_at, reviewed_by,
-    created_activity_definition_id, created_at, updated_at
+    suggestion.id, suggestion.teacher_id, suggestion.category_id,
+    category.code AS category_code, category.name AS category_name,
+    model.id AS model_id, model.code AS model_code, model.name AS model_name,
+    suggestion.proposed_name, suggestion.proposed_description, suggestion.status,
+    suggestion.review_comment, suggestion.reviewed_at, suggestion.reviewed_by,
+    suggestion.created_activity_definition_id, suggestion.created_at,
+    suggestion.updated_at
 "#;
+
+const FROM_JOINS: &str = r#"
+    FROM activity_suggestions AS suggestion
+    INNER JOIN activity_categories AS category ON category.id = suggestion.category_id
+    INNER JOIN pedagogical_models AS model ON model.id = category.model_id
+"#;
+
+#[derive(sqlx::FromRow)]
+struct LockedSuggestionRow {
+    teacher_id: Uuid,
+    category_id: Uuid,
+    status: String,
+    created_activity_definition_id: Option<Uuid>,
+}
 
 fn write_error(error: sqlx::Error) -> RepositoryError {
     match &error {
@@ -85,13 +134,29 @@ fn write_error(error: sqlx::Error) -> RepositoryError {
 async fn locked_suggestion(
     transaction: &mut Transaction<'_, Postgres>,
     id: Uuid,
-) -> Result<ActivitySuggestionRow, RepositoryError> {
-    let sql = format!("SELECT {COLUMNS} FROM activity_suggestions WHERE id = $1 FOR UPDATE");
+) -> Result<LockedSuggestionRow, RepositoryError> {
+    sqlx::query_as::<_, LockedSuggestionRow>(
+        r#"
+        SELECT teacher_id, category_id, status, created_activity_definition_id
+        FROM activity_suggestions WHERE id = $1 FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .fetch_optional(&mut **transaction)
+    .await?
+    .ok_or(RepositoryError::NotFound)
+}
+
+async fn suggestion_in_transaction(
+    transaction: &mut Transaction<'_, Postgres>,
+    id: Uuid,
+) -> Result<ActivitySuggestion, RepositoryError> {
+    let sql = format!("SELECT {COLUMNS} {FROM_JOINS} WHERE suggestion.id = $1");
     sqlx::query_as::<_, ActivitySuggestionRow>(&sql)
         .bind(id)
-        .fetch_optional(&mut **transaction)
+        .fetch_one(&mut **transaction)
         .await?
-        .ok_or(RepositoryError::NotFound)
+        .try_into()
 }
 
 #[async_trait]
@@ -100,22 +165,23 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
         &self,
         command: &CreateActivitySuggestion,
     ) -> Result<ActivitySuggestion, RepositoryError> {
-        let sql = format!(
+        self.validate_active_category(command.category_id).await?;
+        let id: Uuid = sqlx::query_scalar(
             r#"
             INSERT INTO activity_suggestions
-                (teacher_id, proposed_name, proposed_description)
-            VALUES ($1, $2, $3)
-            RETURNING {COLUMNS}
-            "#
-        );
-        sqlx::query_as::<_, ActivitySuggestionRow>(&sql)
-            .bind(command.teacher_id)
-            .bind(&command.proposed_name)
-            .bind(&command.proposed_description)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(write_error)?
-            .try_into()
+                (teacher_id, category_id, proposed_name, proposed_description)
+            VALUES ($1, $2, $3, $4)
+            RETURNING id
+            "#,
+        )
+        .bind(command.teacher_id)
+        .bind(command.category_id)
+        .bind(&command.proposed_name)
+        .bind(&command.proposed_description)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(write_error)?;
+        self.find_by_id(id).await?.ok_or(RepositoryError::NotFound)
     }
 
     async fn list(
@@ -125,12 +191,12 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
         let sql = format!(
             r#"
             SELECT {COLUMNS}
-            FROM activity_suggestions
-            WHERE ($1::uuid IS NULL OR teacher_id = $1)
-              AND ($2::text IS NULL OR status = $2)
-              AND ($3::timestamptz IS NULL OR created_at >= $3)
-              AND ($4::timestamptz IS NULL OR created_at <= $4)
-            ORDER BY created_at DESC, id DESC
+            {FROM_JOINS}
+            WHERE ($1::uuid IS NULL OR suggestion.teacher_id = $1)
+              AND ($2::text IS NULL OR suggestion.status = $2)
+              AND ($3::timestamptz IS NULL OR suggestion.created_at >= $3)
+              AND ($4::timestamptz IS NULL OR suggestion.created_at <= $4)
+            ORDER BY suggestion.created_at DESC, suggestion.id DESC
             LIMIT $5 OFFSET $6
             "#
         );
@@ -148,7 +214,7 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<ActivitySuggestion>, RepositoryError> {
-        let sql = format!("SELECT {COLUMNS} FROM activity_suggestions WHERE id = $1");
+        let sql = format!("SELECT {COLUMNS} {FROM_JOINS} WHERE suggestion.id = $1");
         sqlx::query_as::<_, ActivitySuggestionRow>(&sql)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -163,23 +229,22 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
         teacher_id: Uuid,
         command: &UpdateActivitySuggestion,
     ) -> Result<ActivitySuggestion, RepositoryError> {
-        let sql = format!(
+        let updated_id: Option<Uuid> = sqlx::query_scalar(
             r#"
             UPDATE activity_suggestions
             SET proposed_name = $3, proposed_description = $4, updated_at = NOW()
             WHERE id = $1 AND teacher_id = $2 AND status = 'Pending'
-            RETURNING {COLUMNS}
-            "#
-        );
-        sqlx::query_as::<_, ActivitySuggestionRow>(&sql)
-            .bind(id)
-            .bind(teacher_id)
-            .bind(&command.proposed_name)
-            .bind(&command.proposed_description)
-            .fetch_optional(&self.pool)
-            .await?
-            .ok_or(RepositoryError::ConcurrencyConflict)?
-            .try_into()
+            RETURNING id
+            "#,
+        )
+        .bind(id)
+        .bind(teacher_id)
+        .bind(&command.proposed_name)
+        .bind(&command.proposed_description)
+        .fetch_optional(&self.pool)
+        .await?;
+        updated_id.ok_or(RepositoryError::ConcurrencyConflict)?;
+        self.find_by_id(id).await?.ok_or(RepositoryError::NotFound)
     }
 
     async fn remove_by_teacher(&self, id: Uuid, teacher_id: Uuid) -> Result<(), RepositoryError> {
@@ -225,6 +290,10 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
                 .bind(id)
                 .execute(&mut *transaction)
                 .await?;
+                sqlx::query("DELETE FROM activity_catalog_entries WHERE activity_id = $1")
+                    .bind(definition_id)
+                    .execute(&mut *transaction)
+                    .await?;
                 sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
                     .bind(definition_id)
                     .execute(&mut *transaction)
@@ -259,6 +328,21 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
                 name,
                 description,
             } => {
+                let relation = sqlx::query_as::<_, (Uuid, bool, bool)>(
+                    r#"
+                    SELECT category.model_id, category.active, model.active
+                    FROM activity_categories AS category
+                    INNER JOIN pedagogical_models AS model ON model.id = category.model_id
+                    WHERE category.id = $1
+                    "#,
+                )
+                .bind(row.category_id)
+                .fetch_optional(&mut *transaction)
+                .await?
+                .ok_or(RepositoryError::NotFound)?;
+                if !relation.1 || !relation.2 {
+                    return Err(RepositoryError::InactiveReference);
+                }
                 let definition_id: Uuid = sqlx::query_scalar(
                     r#"
                     INSERT INTO activity_definitions (code, name, description)
@@ -272,6 +356,18 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
                 .fetch_one(&mut *transaction)
                 .await
                 .map_err(write_error)?;
+                sqlx::query(
+                    r#"
+                    INSERT INTO activity_catalog_entries (activity_id, model_id, category_id)
+                    VALUES ($1, $2, $3)
+                    "#,
+                )
+                .bind(definition_id)
+                .bind(relation.0)
+                .bind(row.category_id)
+                .execute(&mut *transaction)
+                .await
+                .map_err(write_error)?;
                 ("Approved", review_comment, Some(definition_id))
             }
             ReviewActivitySuggestion::Reject { review_comment } => {
@@ -279,25 +375,23 @@ impl ActivitySuggestionRepository for SqlxActivitySuggestionRepository {
             }
         };
 
-        let sql = format!(
+        sqlx::query(
             r#"
             UPDATE activity_suggestions
             SET status = $2, review_comment = $3, reviewed_at = NOW(),
                 reviewed_by = $4, created_activity_definition_id = $5,
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING {COLUMNS}
-            "#
-        );
-        let result = sqlx::query_as::<_, ActivitySuggestionRow>(&sql)
-            .bind(id)
-            .bind(status)
-            .bind(comment)
-            .bind(reviewed_by)
-            .bind(definition_id)
-            .fetch_one(&mut *transaction)
-            .await?
-            .try_into()?;
+            "#,
+        )
+        .bind(id)
+        .bind(status)
+        .bind(comment)
+        .bind(reviewed_by)
+        .bind(definition_id)
+        .execute(&mut *transaction)
+        .await?;
+        let result = suggestion_in_transaction(&mut transaction, id).await?;
         transaction.commit().await?;
 
         Ok(result)

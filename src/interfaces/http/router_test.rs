@@ -917,6 +917,124 @@ async fn activity_category_routes_require_model_and_apply_effective_active_filte
     assert_eq!(model_deleted.status(), StatusCode::NO_CONTENT);
 }
 
+#[tokio::test]
+async fn activity_catalog_entry_routes_enforce_permissions_identity_and_effective_state() {
+    dotenvy::dotenv().ok();
+    let database_url = std::env::var("TEST_DATABASE_URL").unwrap();
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .unwrap();
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let activity_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO activity_definitions (code, name) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(format!("CATALOG_HTTP_{unique}"))
+    .bind(format!("Catalog HTTP {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let model_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO pedagogical_models (code, name) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(format!("CATALOG_HTTP_MODEL_{unique}"))
+    .bind(format!("Catalog HTTP model {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let category_id: Uuid = sqlx::query_scalar("INSERT INTO activity_categories (model_id, code, name, sort_order) VALUES ($1, 'TEST', 'Test', 1) RETURNING id").bind(model_id).fetch_one(&pool).await.unwrap();
+    let payload =
+        json!({ "activity_id": activity_id, "model_id": model_id, "category_id": category_id });
+
+    let forbidden = teacher_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-catalog-entries",
+            payload.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+    let created_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-catalog-entries",
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created_response.status(), StatusCode::CREATED);
+    let created = response_json(created_response).await;
+    let entry_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["activity"]["id"], activity_id.to_string());
+    assert_eq!(created["category"]["id"], category_id.to_string());
+
+    let listed = teacher_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-catalog-entries?activity_id={activity_id}&active=false"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(response_json(listed).await.as_array().unwrap().len(), 1);
+    let inactive = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/activity-catalog-entries/{entry_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(inactive.status(), StatusCode::OK);
+    let hidden = teacher_router
+        .oneshot(authenticated_get(&format!(
+            "/activity-catalog-entries?activity_id={activity_id}"
+        )))
+        .await
+        .unwrap();
+    assert!(response_json(hidden).await.as_array().unwrap().is_empty());
+    let deleted = admin_router
+        .oneshot(
+            Request::delete(format!("/activity-catalog-entries/{entry_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+    sqlx::query("DELETE FROM activity_categories WHERE id = $1")
+        .bind(category_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM pedagogical_models WHERE id = $1")
+        .bind(model_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
+        .bind(activity_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
 impl TokenValidator for TestTokenValidator {
     fn validate(&self, token: &str) -> Result<AuthUser, AuthError> {
         if token == VALID_TOKEN {
@@ -1605,17 +1723,51 @@ async fn activity_definition_routes_enforce_permissions_and_catalog_rules() {
         vec![ADMIN_PERMISSION_ID.to_string()],
     ));
     let code = format!("HTTP_{}", Uuid::new_v4().simple()).to_uppercase();
+    let category_id: Uuid = sqlx::query_scalar(
+        r#"
+        SELECT category.id
+        FROM activity_categories AS category
+        INNER JOIN pedagogical_models AS model ON model.id = category.model_id
+        WHERE model.code = 'ADDIE' AND category.code = 'ANALYSIS'
+        "#,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
 
     let teacher_create_response = teacher_router
         .clone()
         .oneshot(authenticated_json_request(
             "POST",
             "/activity-definitions",
-            json!({ "code": code, "name": "Forbidden teacher creation" }),
+            json!({ "code": code, "name": "Forbidden teacher creation", "category_id": category_id }),
         ))
         .await
         .unwrap();
     assert_eq!(teacher_create_response.status(), StatusCode::FORBIDDEN);
+
+    let invalid_code = format!("INVALID_{}", Uuid::new_v4().simple()).to_uppercase();
+    let invalid_category_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-definitions",
+            json!({
+                "code": invalid_code,
+                "name": "Invalid category",
+                "category_id": Uuid::new_v4()
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(invalid_category_response.status(), StatusCode::NOT_FOUND);
+    let invalid_persisted: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM activity_definitions WHERE code = $1)")
+            .bind(&invalid_code)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!invalid_persisted);
 
     let create_response = admin_router
         .clone()
@@ -1625,7 +1777,8 @@ async fn activity_definition_routes_enforce_permissions_and_catalog_rules() {
             json!({
                 "code": code,
                 "name": "HTTP catalog activity",
-                "description": "Created by the HTTP integration test"
+                "description": "Created by the HTTP integration test",
+                "category_id": category_id
             }),
         ))
         .await
@@ -1640,7 +1793,7 @@ async fn activity_definition_routes_enforce_permissions_and_catalog_rules() {
         .oneshot(authenticated_json_request(
             "POST",
             "/activity-definitions",
-            json!({ "code": code, "name": "Duplicated activity" }),
+            json!({ "code": code, "name": "Duplicated activity", "category_id": category_id }),
         ))
         .await
         .unwrap();
@@ -1765,6 +1918,11 @@ async fn activity_definition_routes_enforce_permissions_and_catalog_rules() {
     assert_eq!(conflict_response.status(), StatusCode::CONFLICT);
 
     delete_session(&pool, session_id).await;
+    sqlx::query("DELETE FROM activity_catalog_entries WHERE activity_id = $1")
+        .bind(definition_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     let delete_response = admin_router
         .oneshot(
             Request::delete(format!("/activity-definitions/{definition_id}"))
@@ -1903,6 +2061,16 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
         admin_id,
         vec![ADMIN_PERMISSION_ID.to_string()],
     ));
+    let category_id: Uuid = sqlx::query_scalar(
+        r#"
+        SELECT category.id FROM activity_categories AS category
+        INNER JOIN pedagogical_models AS model ON model.id = category.model_id
+        WHERE model.code = 'ADDIE' AND category.code = 'ANALYSIS'
+        "#,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
 
     let create_response = teacher_router
         .clone()
@@ -1910,6 +2078,7 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
             "POST",
             "/activity-suggestions",
             json!({
+                "category_id": category_id,
                 "proposed_name": "Suggested from HTTP",
                 "proposed_description": "HTTP lifecycle"
             }),
@@ -1920,6 +2089,8 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
     let created = response_json(create_response).await;
     let suggestion_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
     assert_eq!(created["teacher_id"], teacher_id.to_string());
+    assert_eq!(created["category"]["id"], category_id.to_string());
+    assert_eq!(created["model"]["code"], "ADDIE");
     assert_eq!(created["status"], "Pending");
 
     let scoped_list = teacher_router
@@ -1991,6 +2162,15 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
     assert_eq!(approved["reviewed_by"], admin_id.to_string());
     let definition_id =
         Uuid::parse_str(approved["created_activity_definition_id"].as_str().unwrap()).unwrap();
+    let classified: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM activity_catalog_entries WHERE activity_id = $1 AND category_id = $2)",
+    )
+    .bind(definition_id)
+    .bind(category_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(classified);
 
     let cancel_response = teacher_router
         .oneshot(
@@ -2026,4 +2206,156 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
         .execute(&pool)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn activity_availability_routes_require_admin_and_support_lifecycle() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .unwrap();
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let period_type_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO academic_period_types (code, name) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(format!("HTTP_AV_TYPE_{unique}"))
+    .bind(format!("HTTP availability type {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let period_id: Uuid = sqlx::query_scalar("INSERT INTO academic_periods (code, label, academic_period_type_id, start_date, end_date) VALUES ($1, $2, $3, '2098-01-01', '2098-06-30') RETURNING id")
+        .bind(format!("HTTP_AV_PERIOD_{unique}"))
+        .bind(format!("HTTP availability period {unique}"))
+        .bind(period_type_id).fetch_one(&pool).await.unwrap();
+    let course_id: Uuid =
+        sqlx::query_scalar("INSERT INTO courses (code, name) VALUES ($1, $2) RETURNING id")
+            .bind(format!("HTTP_AV_COURSE_{unique}"))
+            .bind(format!("HTTP availability course {unique}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let group_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO groups (course_id, code, name) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(course_id)
+    .bind(format!("HTTP_AV_GROUP_{unique}"))
+    .bind(format!("HTTP availability group {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let category: (Uuid, Uuid) = sqlx::query_as("SELECT category.id, category.model_id FROM activity_categories AS category INNER JOIN pedagogical_models AS model ON model.id = category.model_id WHERE category.active AND model.active LIMIT 1")
+        .fetch_one(&pool).await.unwrap();
+    let activity_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO activity_definitions (code, name) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(format!("HTTP_AV_ACTIVITY_{unique}"))
+    .bind(format!("HTTP availability activity {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO activity_catalog_entries (activity_id, model_id, category_id) VALUES ($1, $2, $3)")
+        .bind(activity_id).bind(category.1).bind(category.0).execute(&pool).await.unwrap();
+
+    let payload = json!({
+        "activity_id": activity_id,
+        "academic_period_id": period_id,
+        "group_id": group_id
+    });
+    let forbidden = teacher_router
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-availabilities",
+            payload.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/activity-availabilities",
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created_response.status(), StatusCode::CREATED);
+    let created = response_json(created_response).await;
+    let availability_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+
+    let listed = admin_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-availabilities?course_id={course_id}&group_id={group_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(listed.status(), StatusCode::OK);
+    assert!(
+        response_json(listed)
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == availability_id.to_string())
+    );
+
+    let inactive = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/activity-availabilities/{availability_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(inactive.status(), StatusCode::OK);
+    assert_eq!(response_json(inactive).await["active"], false);
+
+    let deleted = admin_router
+        .oneshot(
+            Request::delete(format!("/activity-availabilities/{availability_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+    sqlx::query("DELETE FROM activity_catalog_entries WHERE activity_id = $1")
+        .bind(activity_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (sql, id) in [
+        (
+            "DELETE FROM activity_definitions WHERE id = $1",
+            activity_id,
+        ),
+        ("DELETE FROM groups WHERE id = $1", group_id),
+        ("DELETE FROM courses WHERE id = $1", course_id),
+        ("DELETE FROM academic_periods WHERE id = $1", period_id),
+        (
+            "DELETE FROM academic_period_types WHERE id = $1",
+            period_type_id,
+        ),
+    ] {
+        sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+    }
 }

@@ -11,6 +11,13 @@ use crate::{
             AcademicPeriodTypeQuery, AcademicPeriodTypeRepository, CreateAcademicPeriodType,
             UpdateAcademicPeriodType,
         },
+        activity_availability_repository::{
+            ActivityAvailabilityQuery, ActivityAvailabilityRepository, CreateActivityAvailability,
+        },
+        activity_catalog_entry_repository::{
+            ActivityCatalogEntryDetail, ActivityCatalogEntryQuery, ActivityCatalogEntryRepository,
+            CreateActivityCatalogEntry,
+        },
         activity_category_repository::{
             ActivityCategoryQuery, ActivityCategoryRepository, CreateActivityCategory,
             UpdateActivityCategory,
@@ -28,8 +35,8 @@ use crate::{
     },
     application::activity::{
         activity_definition_repository::{
-            ActivityDefinitionQuery, ActivityDefinitionRepository, CreateActivityDefinition,
-            UpdateActivityDefinition,
+            ActivityDefinitionQuery, ActivityDefinitionRepository,
+            CreateClassifiedActivityDefinition, UpdateActivityDefinition,
         },
         activity_session_query_repository::{
             ActivitySessionDetail, ActivitySessionHistoryQuery, ActivitySessionQueryRepository,
@@ -48,6 +55,7 @@ use crate::{
     domain::{
         academic::academic_period::AcademicPeriod,
         academic::academic_period_type::AcademicPeriodType,
+        academic::activity_availability::ActivityAvailability,
         academic::activity_category::ActivityCategory, academic::course::Course,
         academic::group::Group, academic::pedagogical_model::PedagogicalModel,
         academic::teaching_context::TeachingContext,
@@ -60,6 +68,8 @@ use crate::{
     infrastructure::persistence::postgres::{
         academic_period_repository::SqlxAcademicPeriodRepository,
         academic_period_type_repository::SqlxAcademicPeriodTypeRepository,
+        activity_availability_repository::SqlxActivityAvailabilityRepository,
+        activity_catalog_entry_repository::SqlxActivityCatalogEntryRepository,
         activity_category_repository::SqlxActivityCategoryRepository,
         activity_definition_repository::SqlxActivityDefinitionRepository,
         activity_event_repository::SqlxActivityEventRepository,
@@ -75,6 +85,22 @@ use crate::{
 
 pub struct PersistenceService {
     pool: PgPool,
+}
+
+fn map_classified_activity_write_error(error: sqlx::Error) -> RepositoryError {
+    match &error {
+        sqlx::Error::Database(database_error)
+            if database_error.code().as_deref() == Some("23505") =>
+        {
+            RepositoryError::DuplicateKey
+        }
+        sqlx::Error::Database(database_error)
+            if database_error.code().as_deref() == Some("23503") =>
+        {
+            RepositoryError::NotFound
+        }
+        _ => RepositoryError::DatabaseError(error.to_string()),
+    }
 }
 
 impl PersistenceService {
@@ -338,6 +364,99 @@ impl PersistenceService {
         SqlxGroupRepository::new(self.pool.clone()).delete(id).await
     }
 
+    pub async fn list_activity_catalog_entries(
+        &self,
+        query: &ActivityCatalogEntryQuery,
+    ) -> Result<Vec<ActivityCatalogEntryDetail>, RepositoryError> {
+        SqlxActivityCatalogEntryRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_activity_catalog_entry(
+        &self,
+        id: uuid::Uuid,
+        effective_only: bool,
+    ) -> Result<Option<ActivityCatalogEntryDetail>, RepositoryError> {
+        SqlxActivityCatalogEntryRepository::new(self.pool.clone())
+            .find_by_id(id, effective_only)
+            .await
+    }
+
+    pub async fn create_activity_catalog_entry(
+        &self,
+        command: &CreateActivityCatalogEntry,
+    ) -> Result<ActivityCatalogEntryDetail, RepositoryError> {
+        SqlxActivityCatalogEntryRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn set_activity_catalog_entry_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<ActivityCatalogEntryDetail, RepositoryError> {
+        SqlxActivityCatalogEntryRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_activity_catalog_entry(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<(), RepositoryError> {
+        SqlxActivityCatalogEntryRepository::new(self.pool.clone())
+            .delete(id)
+            .await
+    }
+
+    pub async fn list_activity_availabilities(
+        &self,
+        query: &ActivityAvailabilityQuery,
+    ) -> Result<Vec<ActivityAvailability>, RepositoryError> {
+        SqlxActivityAvailabilityRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_activity_availability(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<Option<ActivityAvailability>, RepositoryError> {
+        SqlxActivityAvailabilityRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn create_activity_availability(
+        &self,
+        command: &CreateActivityAvailability,
+    ) -> Result<ActivityAvailability, RepositoryError> {
+        SqlxActivityAvailabilityRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn set_activity_availability_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<ActivityAvailability, RepositoryError> {
+        SqlxActivityAvailabilityRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_activity_availability(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<(), RepositoryError> {
+        SqlxActivityAvailabilityRepository::new(self.pool.clone())
+            .delete(id)
+            .await
+    }
+
     pub async fn list_activity_categories(
         &self,
         query: &ActivityCategoryQuery,
@@ -517,11 +636,74 @@ impl PersistenceService {
 
     pub async fn create_activity_definition(
         &self,
-        command: &CreateActivityDefinition,
+        command: &CreateClassifiedActivityDefinition,
     ) -> Result<ActivityDefinition, RepositoryError> {
-        SqlxActivityDefinitionRepository::new(self.pool.clone())
-            .create(command)
-            .await
+        let mut transaction = self.pool.begin().await?;
+        let relation = sqlx::query_as::<_, (uuid::Uuid, bool, bool)>(
+            r#"
+            SELECT category.model_id, category.active, model.active
+            FROM activity_categories AS category
+            INNER JOIN pedagogical_models AS model ON model.id = category.model_id
+            WHERE category.id = $1
+            "#,
+        )
+        .bind(command.category_id)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let (model_id, category_active, model_active) =
+            relation.ok_or(RepositoryError::NotFound)?;
+        if !category_active || !model_active {
+            return Err(RepositoryError::InactiveReference);
+        }
+
+        let row = sqlx::query_as::<
+            _,
+            (
+                uuid::Uuid,
+                String,
+                String,
+                Option<String>,
+                bool,
+                chrono::DateTime<chrono::Utc>,
+                chrono::DateTime<chrono::Utc>,
+            ),
+        >(
+            r#"
+            INSERT INTO activity_definitions (code, name, description)
+            VALUES ($1, $2, $3)
+            RETURNING id, code, name, description, active, created_at, updated_at
+            "#,
+        )
+        .bind(&command.code)
+        .bind(&command.name)
+        .bind(&command.description)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(map_classified_activity_write_error)?;
+
+        sqlx::query(
+            r#"
+            INSERT INTO activity_catalog_entries (activity_id, model_id, category_id)
+            VALUES ($1, $2, $3)
+            "#,
+        )
+        .bind(row.0)
+        .bind(model_id)
+        .bind(command.category_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(map_classified_activity_write_error)?;
+        transaction.commit().await?;
+
+        Ok(ActivityDefinition {
+            id: row.0,
+            code: row.1,
+            name: row.2,
+            description: row.3,
+            active: row.4,
+            created_at: row.5,
+            updated_at: row.6,
+        })
     }
 
     pub async fn update_activity_definition(

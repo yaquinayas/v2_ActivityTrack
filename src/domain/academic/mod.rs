@@ -1,5 +1,7 @@
 pub mod academic_period;
 pub mod academic_period_type;
+pub mod activity_catalog_entry;
+pub mod activity_availability;
 pub mod activity_category;
 pub mod course;
 pub mod group;

@@ -18,6 +18,13 @@ pub struct CreateActivityDefinition {
     pub description: Option<String>,
 }
 
+pub struct CreateClassifiedActivityDefinition {
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub category_id: Uuid,
+}
+
 pub struct UpdateActivityDefinition {
     pub code: String,
     pub name: String,
