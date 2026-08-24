@@ -13,6 +13,9 @@ use crate::{
         },
         course_repository::{CourseQuery, CourseRepository, CreateCourse, UpdateCourse},
         group_repository::{CreateGroup, GroupQuery, GroupRepository, UpdateGroup},
+        teaching_context_repository::{
+            CreateTeachingContext, TeachingContextQuery, TeachingContextRepository,
+        },
     },
     application::activity::{
         activity_definition_repository::{
@@ -36,7 +39,8 @@ use crate::{
     domain::{
         academic::academic_period::AcademicPeriod,
         academic::academic_period_type::AcademicPeriodType, academic::course::Course,
-        academic::group::Group, activity::activity_definition::ActivityDefinition,
+        academic::group::Group, academic::teaching_context::TeachingContext,
+        activity::activity_definition::ActivityDefinition,
     },
     domain::{
         activity::repository_error::RepositoryError, activity_suggestion::ActivitySuggestion,
@@ -52,6 +56,7 @@ use crate::{
         activity_suggestion_repository::SqlxActivitySuggestionRepository,
         course_repository::SqlxCourseRepository, group_repository::SqlxGroupRepository,
         onboarding_repository::SqlxOnboardingRepository,
+        teaching_context_repository::SqlxTeachingContextRepository,
     },
 };
 
@@ -318,6 +323,49 @@ impl PersistenceService {
 
     pub async fn delete_group(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
         SqlxGroupRepository::new(self.pool.clone()).delete(id).await
+    }
+
+    pub async fn list_teaching_contexts(
+        &self,
+        query: &TeachingContextQuery,
+    ) -> Result<Vec<TeachingContext>, RepositoryError> {
+        SqlxTeachingContextRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_teaching_context(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<Option<TeachingContext>, RepositoryError> {
+        SqlxTeachingContextRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn create_teaching_context(
+        &self,
+        command: &CreateTeachingContext,
+    ) -> Result<TeachingContext, RepositoryError> {
+        SqlxTeachingContextRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn set_teaching_context_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<TeachingContext, RepositoryError> {
+        SqlxTeachingContextRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_teaching_context(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
+        SqlxTeachingContextRepository::new(self.pool.clone())
+            .delete(id)
+            .await
     }
 
     pub async fn list_activity_definitions(

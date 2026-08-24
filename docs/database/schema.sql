@@ -244,3 +244,35 @@ CREATE INDEX idx_groups_course
 
 CREATE INDEX idx_groups_active
     ON public.groups (active);
+
+
+-- public.teaching_contexts definition
+
+CREATE TABLE public.teaching_contexts (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	teacher_id uuid NOT NULL,
+	academic_period_id uuid NOT NULL,
+	group_id uuid NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT teaching_contexts_pkey PRIMARY KEY (id),
+	CONSTRAINT fk_teaching_contexts_period FOREIGN KEY (academic_period_id)
+		REFERENCES public.academic_periods(id),
+	CONSTRAINT fk_teaching_contexts_group FOREIGN KEY (group_id)
+		REFERENCES public.groups(id),
+	CONSTRAINT uq_teaching_contexts_teacher_period_group
+		UNIQUE (teacher_id, academic_period_id, group_id)
+);
+
+CREATE INDEX idx_teaching_contexts_teacher
+    ON public.teaching_contexts (teacher_id);
+
+CREATE INDEX idx_teaching_contexts_period
+    ON public.teaching_contexts (academic_period_id);
+
+CREATE INDEX idx_teaching_contexts_group
+    ON public.teaching_contexts (group_id);
+
+CREATE INDEX idx_teaching_contexts_active
+    ON public.teaching_contexts (active);

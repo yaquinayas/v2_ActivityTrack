@@ -19,6 +19,8 @@ pub mod http_error;
 pub mod onboarding_dto;
 pub mod onboarding_handler;
 pub mod router;
+pub mod teaching_contexts_dto;
+pub mod teaching_contexts_handler;
 
 #[cfg(test)]
 mod academic_period_types_dto_test;
@@ -43,6 +45,9 @@ mod courses_dto_test;
 
 #[cfg(test)]
 mod groups_dto_test;
+
+#[cfg(test)]
+mod teaching_contexts_dto_test;
 
 #[cfg(test)]
 mod onboarding_dto_test;

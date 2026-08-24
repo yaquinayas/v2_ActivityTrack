@@ -495,6 +495,145 @@ async fn group_routes_require_course_and_apply_permissions_and_active_filtering(
         .unwrap();
 }
 
+#[tokio::test]
+async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle() {
+    dotenvy::dotenv().ok();
+    let database_url =
+        std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be defined");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Could not connect to the PostgreSQL test database");
+    let teacher_id = Uuid::new_v4();
+    let teacher_router = create_router(app_state(
+        pool.clone(),
+        teacher_id,
+        vec![TEACHER_PERMISSION_ID.to_string()],
+    ));
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        Uuid::new_v4(),
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+    let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    let period_type_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO academic_period_types (code, name) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(format!("CONTEXT_HTTP_TYPE_{unique}"))
+    .bind(format!("Context HTTP type {unique}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let period_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO academic_periods (code, label, academic_period_type_id, start_date, end_date) VALUES ($1, $2, $3, '2026-01-01', '2026-06-30') RETURNING id",
+    )
+    .bind(format!("CONTEXT_HTTP_PERIOD_{unique}"))
+    .bind(format!("Context HTTP period {unique}"))
+    .bind(period_type_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let course_id: Uuid =
+        sqlx::query_scalar("INSERT INTO courses (code, name) VALUES ($1, $2) RETURNING id")
+            .bind(format!("CONTEXT_HTTP_COURSE_{unique}"))
+            .bind(format!("Context HTTP course {unique}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let group_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO groups (course_id, code, name) VALUES ($1, 'A', 'Group A') RETURNING id",
+    )
+    .bind(course_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let payload = json!({
+        "teacher_id": teacher_id,
+        "academic_period_id": period_id,
+        "group_id": group_id
+    });
+
+    let forbidden = teacher_router
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/teaching-contexts",
+            payload.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created_response = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "POST",
+            "/teaching-contexts",
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created_response.status(), StatusCode::CREATED);
+    let created = response_json(created_response).await;
+    let context_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["teacher_id"], teacher_id.to_string());
+    assert_eq!(created["academic_period_id"], period_id.to_string());
+    assert_eq!(created["group_id"], group_id.to_string());
+
+    let listed = admin_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/teaching-contexts?teacher_id={teacher_id}&course_id={course_id}&active=true"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(listed.status(), StatusCode::OK);
+    assert_eq!(response_json(listed).await.as_array().unwrap().len(), 1);
+
+    let inactive = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PATCH",
+            &format!("/teaching-contexts/{context_id}/status"),
+            json!({ "active": false }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(inactive.status(), StatusCode::OK);
+
+    let deleted = admin_router
+        .oneshot(
+            Request::delete(format!("/teaching-contexts/{context_id}"))
+                .header("authorization", format!("Bearer {VALID_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+    sqlx::query("DELETE FROM groups WHERE id = $1")
+        .bind(group_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM courses WHERE id = $1")
+        .bind(course_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM academic_periods WHERE id = $1")
+        .bind(period_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM academic_period_types WHERE id = $1")
+        .bind(period_type_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
 impl TokenValidator for TestTokenValidator {
     fn validate(&self, token: &str) -> Result<AuthUser, AuthError> {
         if token == VALID_TOKEN {

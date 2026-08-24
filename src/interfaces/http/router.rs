@@ -45,6 +45,10 @@ use crate::{
         },
         http_error::error_response,
         onboarding_handler::{get_my_onboarding, update_my_onboarding},
+        teaching_contexts_handler::{
+            create_teaching_context, delete_teaching_context, get_teaching_context,
+            list_teaching_contexts, set_teaching_context_status,
+        },
     },
 };
 
@@ -143,6 +147,18 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
             get(get_group).put(update_group).delete(delete_group),
         )
         .route("/groups/{id}/status", patch(set_group_status))
+        .route(
+            "/teaching-contexts",
+            get(list_teaching_contexts).post(create_teaching_context),
+        )
+        .route(
+            "/teaching-contexts/{id}",
+            get(get_teaching_context).delete(delete_teaching_context),
+        )
+        .route(
+            "/teaching-contexts/{id}/status",
+            patch(set_teaching_context_status),
+        )
         .route("/activity-events/batch", post(process_activity_events))
         .route(
             "/activity-definitions",

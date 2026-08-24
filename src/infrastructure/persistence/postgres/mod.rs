@@ -12,6 +12,7 @@ pub mod group_repository;
 pub mod models;
 pub mod onboarding_repository;
 pub mod persistence_service;
+pub mod teaching_context_repository;
 
 #[cfg(test)]
 pub mod integration_test;
@@ -39,3 +40,6 @@ mod activity_suggestion_repository_test;
 
 #[cfg(test)]
 mod onboarding_repository_test;
+
+#[cfg(test)]
+mod teaching_context_repository_test;

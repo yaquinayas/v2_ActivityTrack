@@ -289,7 +289,6 @@ El objetivo es ampliar la información que se presenta al docente y la forma en 
     - id
     - teacher_id
     - academic_period_id
-    - course_id
     - group_id
     - active
     - created_at
@@ -332,7 +331,7 @@ Estados:
     - COMPLETADO: entregables implementados y pruebas aprobadas.
 
 SPRINT 1 - DEFINICIÓN DEL MODELO DE CONTEXTO ACADÉMICO
-    Estado: EN DEFINICIÓN TÉCNICA; decisiones funcionales completadas
+    Estado: EN IMPLEMENTACIÓN; incrementos 1 a 5 completados
 
     Objetivo:
     Definir las entidades base: academic_period_types, academic_periods, courses,
@@ -1846,9 +1845,10 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
 
 24. ESTADO CONSOLIDADO DE DEFINICIÓN
 
-    Sprint 1 - EN DEFINICIÓN TÉCNICA
+    Sprint 1 - EN IMPLEMENTACIÓN
         - Decisiones funcionales aprobadas.
-        - Pendiente diseño relacional definitivo y división incremental.
+        - Incrementos 1 a 5 implementados y validados.
+        - Pendiente GET /users/me/teaching-contexts.
 
     Sprint 2 - DEFINICIÓN FUNCIONAL COMPLETADA
         - Modelo pedagógico genérico y catálogo inicial ADDIE aprobados.
@@ -1929,5 +1929,18 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ cargo check --tests.
         - ✅ cargo test -- --test-threads=1: 97 aprobados, 0 fallidos.
 
-    ⬜ Incremento 5 - teaching_contexts.
+    ✅ Incremento 5 - teaching_contexts
+        - ✅ DDL con foreign keys a academic_periods y groups.
+        - ✅ UNIQUE (teacher_id, academic_period_id, group_id).
+        - ✅ course_id se deriva de groups.course_id y no se duplica.
+        - ✅ Entidad de Domain y contrato de Application.
+        - ✅ Repositorio PostgreSQL con filtros por docente, periodo, curso,
+          grupo y estado.
+        - ✅ Creación y reactivación validan periodo, grupo y curso activos.
+        - ✅ La identidad de la asignación es inmutable; no se expone PUT.
+        - ✅ PersistenceService, DTOs, handlers y rutas administrativas.
+        - ✅ Administración exclusiva de usuarios con permiso admin.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 101 aprobados, 0 fallidos.
     ⬜ Incremento 6 - GET /users/me/teaching-contexts.
