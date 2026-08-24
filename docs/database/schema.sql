@@ -200,3 +200,22 @@ CREATE INDEX idx_academic_periods_type
 
 CREATE INDEX idx_academic_periods_active_dates
     ON public.academic_periods (active, start_date, end_date);
+
+
+-- public.courses definition
+
+CREATE TABLE public.courses (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	code varchar(100) NOT NULL,
+	name varchar(255) NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT courses_pkey PRIMARY KEY (id)
+);
+
+CREATE UNIQUE INDEX uq_courses_code_ci
+    ON public.courses (LOWER(code));
+
+CREATE INDEX idx_courses_active
+    ON public.courses (active);

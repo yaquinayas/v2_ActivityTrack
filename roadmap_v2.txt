@@ -1905,7 +1905,17 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ cargo check --tests.
         - ✅ cargo test -- --test-threads=1: 89 aprobados, 0 fallidos.
 
-    ⬜ Incremento 3 - courses.
+    ✅ Incremento 3 - courses
+        - ✅ DDL agregado a docs/database/schema.sql.
+        - ✅ Entidad de Domain y contrato de Application.
+        - ✅ Repositorio PostgreSQL y PersistenceService.
+        - ✅ DTOs, handlers y rutas CRUD/status.
+        - ✅ Lectura teacher/admin y administración exclusiva de admin.
+        - ✅ Código único case-insensitive.
+        - ✅ Pruebas DTO, PostgreSQL y HTTP.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 93 aprobados, 0 fallidos.
+
     ⬜ Incremento 4 - groups.
     ⬜ Incremento 5 - teaching_contexts.
     ⬜ Incremento 6 - GET /users/me/teaching-contexts.

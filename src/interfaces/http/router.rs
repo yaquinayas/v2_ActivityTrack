@@ -36,6 +36,10 @@ use crate::{
             create_activity_suggestion, get_activity_suggestion, list_activity_suggestions,
             remove_activity_suggestion, review_activity_suggestion, update_activity_suggestion,
         },
+        courses_handler::{
+            create_course, delete_course, get_course, list_courses, set_course_status,
+            update_course,
+        },
         http_error::error_response,
         onboarding_handler::{get_my_onboarding, update_my_onboarding},
     },
@@ -124,6 +128,12 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
             "/academic-periods/{id}/status",
             patch(set_academic_period_status),
         )
+        .route("/courses", get(list_courses).post(create_course))
+        .route(
+            "/courses/{id}",
+            get(get_course).put(update_course).delete(delete_course),
+        )
+        .route("/courses/{id}/status", patch(set_course_status))
         .route("/activity-events/batch", post(process_activity_events))
         .route(
             "/activity-definitions",

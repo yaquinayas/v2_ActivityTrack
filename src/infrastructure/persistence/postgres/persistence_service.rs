@@ -11,6 +11,7 @@ use crate::{
             AcademicPeriodTypeQuery, AcademicPeriodTypeRepository, CreateAcademicPeriodType,
             UpdateAcademicPeriodType,
         },
+        course_repository::{CourseQuery, CourseRepository, CreateCourse, UpdateCourse},
     },
     application::activity::{
         activity_definition_repository::{
@@ -33,7 +34,7 @@ use crate::{
     application::onboarding_repository::OnboardingRepository,
     domain::{
         academic::academic_period::AcademicPeriod,
-        academic::academic_period_type::AcademicPeriodType,
+        academic::academic_period_type::AcademicPeriodType, academic::course::Course,
         activity::activity_definition::ActivityDefinition,
     },
     domain::{
@@ -48,7 +49,7 @@ use crate::{
         activity_session_query_repository::SqlxActivitySessionQueryRepository,
         activity_session_repository::SqlxActivitySessionRepository,
         activity_suggestion_repository::SqlxActivitySuggestionRepository,
-        onboarding_repository::SqlxOnboardingRepository,
+        course_repository::SqlxCourseRepository, onboarding_repository::SqlxOnboardingRepository,
     },
 };
 
@@ -227,6 +228,50 @@ impl PersistenceService {
 
     pub async fn delete_academic_period(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
         SqlxAcademicPeriodRepository::new(self.pool.clone())
+            .delete(id)
+            .await
+    }
+
+    pub async fn list_courses(&self, query: &CourseQuery) -> Result<Vec<Course>, RepositoryError> {
+        SqlxCourseRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_course(&self, id: uuid::Uuid) -> Result<Option<Course>, RepositoryError> {
+        SqlxCourseRepository::new(self.pool.clone())
+            .find_by_id(id)
+            .await
+    }
+
+    pub async fn create_course(&self, command: &CreateCourse) -> Result<Course, RepositoryError> {
+        SqlxCourseRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn update_course(
+        &self,
+        id: uuid::Uuid,
+        command: &UpdateCourse,
+    ) -> Result<Course, RepositoryError> {
+        SqlxCourseRepository::new(self.pool.clone())
+            .update(id, command)
+            .await
+    }
+
+    pub async fn set_course_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<Course, RepositoryError> {
+        SqlxCourseRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_course(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
+        SqlxCourseRepository::new(self.pool.clone())
             .delete(id)
             .await
     }
