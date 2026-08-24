@@ -349,7 +349,7 @@ SPRINT 1 - DEFINICIÓN DEL MODELO DE CONTEXTO ACADÉMICO
     - Un periodo puede ser semestral o por trimestre o por custom format
 
 SPRINT 2 - MODELO PEDAGÓGICO ADDIE Y CATEGORÍAS
-    Estado: EN IMPLEMENTACIÓN; incremento 1 completado
+    Estado: COMPLETADO
 
     Objetivo:
     Crear el modelo de aprendizaje ADDIE y sus categorías.
@@ -1848,10 +1848,10 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Decisiones funcionales aprobadas.
         - Incrementos 1 a 6 implementados y validados.
 
-    Sprint 2 - EN IMPLEMENTACIÓN
+    Sprint 2 - COMPLETADO
         - Modelo pedagógico genérico y catálogo inicial ADDIE aprobados.
-        - Incremento 1 de pedagogical_models implementado y validado.
-        - Pendiente activity_categories y categorías base ADDIE.
+        - pedagogical_models y activity_categories implementados y validados.
+        - Modelo y cinco categorías base ADDIE cargados.
 
     Sprint 3 - DEFINICIÓN FUNCIONAL COMPLETADA
         - Clasificación obligatoria y única por actividad aprobada.
@@ -1872,7 +1872,7 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Ejecución condicionada a mediciones y volumen representativo.
 
 24.1. Siguiente paso
-    - Implementar activity_categories y las cinco categorías base ADDIE.
+    - Dividir el Sprint 3 en incrementos pequeños antes de implementar.
     - Mantener el flujo de cambio incremental, cargo check y suite completa.
 
 24.2. Avance técnico del Sprint 1
@@ -1969,5 +1969,24 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ cargo check --tests.
         - ✅ cargo test -- --test-threads=1: 105 aprobados, 0 fallidos.
 
-    ⬜ Incremento 2 - activity_categories y catálogo base ADDIE.
-    ⬜ Incremento 3 - validación conjunta y cierre del Sprint 2.
+    ✅ Incremento 2 - activity_categories y catálogo base ADDIE
+        - ✅ DDL con foreign key a pedagogical_models.
+        - ✅ UNIQUE (model_id, code) case-insensitive.
+        - ✅ UNIQUE (model_id, sort_order) y sort_order mayor que cero.
+        - ✅ UNIQUE (id, model_id) preparado para la relación compuesta del Sprint 3.
+        - ✅ Cinco categorías ADDIE cargadas y ordenadas.
+        - ✅ Entidad de Domain, contrato de Application y repositorio PostgreSQL.
+        - ✅ model_id inmutable después de crear la categoría.
+        - ✅ Creación y reactivación exigen modelo activo.
+        - ✅ Teacher consulta solo categorías activas dentro de modelos activos.
+        - ✅ PersistenceService, DTOs, handlers y rutas CRUD/status.
+        - ✅ Pruebas DTO, PostgreSQL, seed y HTTP.
+
+    ✅ Incremento 3 - validación conjunta y cierre del Sprint 2
+        - ✅ Modelo ADDIE y cinco categorías verificados en PostgreSQL.
+        - ✅ Inactivación de modelo sin actualización en cascada.
+        - ✅ Orden de categorías verificado.
+        - ✅ cargo check --tests.
+        - ✅ cargo test -- --test-threads=1: 110 aprobados, 0 fallidos.
+
+    ✅ Sprint 2 completado.

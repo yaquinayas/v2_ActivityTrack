@@ -24,6 +24,10 @@ use crate::{
             create_academic_period, delete_academic_period, get_academic_period,
             list_academic_periods, set_academic_period_status, update_academic_period,
         },
+        activity_categories_handler::{
+            create_activity_category, delete_activity_category, get_activity_category,
+            list_activity_categories, set_activity_category_status, update_activity_category,
+        },
         activity_definitions_handler::{
             create_activity_definition, delete_activity_definition, get_activity_definition,
             list_activity_definitions, set_activity_definition_status, update_activity_definition,
@@ -180,6 +184,20 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
         .route(
             "/pedagogical-models/{id}/status",
             patch(set_pedagogical_model_status),
+        )
+        .route(
+            "/activity-categories",
+            get(list_activity_categories).post(create_activity_category),
+        )
+        .route(
+            "/activity-categories/{id}",
+            get(get_activity_category)
+                .put(update_activity_category)
+                .delete(delete_activity_category),
+        )
+        .route(
+            "/activity-categories/{id}/status",
+            patch(set_activity_category_status),
         )
         .route("/activity-events/batch", post(process_activity_events))
         .route(

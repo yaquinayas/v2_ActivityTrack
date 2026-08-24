@@ -1,5 +1,6 @@
 pub mod academic_period_repository;
 pub mod academic_period_type_repository;
+pub mod activity_category_repository;
 pub mod activity_definition_repository;
 pub mod activity_event_mapper;
 pub mod activity_event_repository;
@@ -33,6 +34,8 @@ mod group_repository_test;
 #[cfg(test)]
 mod activity_session_query_repository_test;
 
+#[cfg(test)]
+mod activity_category_repository_test;
 #[cfg(test)]
 mod activity_definition_repository_test;
 

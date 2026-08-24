@@ -11,6 +11,10 @@ use crate::{
             AcademicPeriodTypeQuery, AcademicPeriodTypeRepository, CreateAcademicPeriodType,
             UpdateAcademicPeriodType,
         },
+        activity_category_repository::{
+            ActivityCategoryQuery, ActivityCategoryRepository, CreateActivityCategory,
+            UpdateActivityCategory,
+        },
         course_repository::{CourseQuery, CourseRepository, CreateCourse, UpdateCourse},
         group_repository::{CreateGroup, GroupQuery, GroupRepository, UpdateGroup},
         pedagogical_model_repository::{
@@ -43,7 +47,8 @@ use crate::{
     application::onboarding_repository::OnboardingRepository,
     domain::{
         academic::academic_period::AcademicPeriod,
-        academic::academic_period_type::AcademicPeriodType, academic::course::Course,
+        academic::academic_period_type::AcademicPeriodType,
+        academic::activity_category::ActivityCategory, academic::course::Course,
         academic::group::Group, academic::pedagogical_model::PedagogicalModel,
         academic::teaching_context::TeachingContext,
         activity::activity_definition::ActivityDefinition,
@@ -55,6 +60,7 @@ use crate::{
     infrastructure::persistence::postgres::{
         academic_period_repository::SqlxAcademicPeriodRepository,
         academic_period_type_repository::SqlxAcademicPeriodTypeRepository,
+        activity_category_repository::SqlxActivityCategoryRepository,
         activity_definition_repository::SqlxActivityDefinitionRepository,
         activity_event_repository::SqlxActivityEventRepository,
         activity_session_query_repository::SqlxActivitySessionQueryRepository,
@@ -330,6 +336,60 @@ impl PersistenceService {
 
     pub async fn delete_group(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
         SqlxGroupRepository::new(self.pool.clone()).delete(id).await
+    }
+
+    pub async fn list_activity_categories(
+        &self,
+        query: &ActivityCategoryQuery,
+    ) -> Result<Vec<ActivityCategory>, RepositoryError> {
+        SqlxActivityCategoryRepository::new(self.pool.clone())
+            .list(query)
+            .await
+    }
+
+    pub async fn find_activity_category(
+        &self,
+        id: uuid::Uuid,
+        effective_only: bool,
+    ) -> Result<Option<ActivityCategory>, RepositoryError> {
+        SqlxActivityCategoryRepository::new(self.pool.clone())
+            .find_by_id(id, effective_only)
+            .await
+    }
+
+    pub async fn create_activity_category(
+        &self,
+        command: &CreateActivityCategory,
+    ) -> Result<ActivityCategory, RepositoryError> {
+        SqlxActivityCategoryRepository::new(self.pool.clone())
+            .create(command)
+            .await
+    }
+
+    pub async fn update_activity_category(
+        &self,
+        id: uuid::Uuid,
+        command: &UpdateActivityCategory,
+    ) -> Result<ActivityCategory, RepositoryError> {
+        SqlxActivityCategoryRepository::new(self.pool.clone())
+            .update(id, command)
+            .await
+    }
+
+    pub async fn set_activity_category_active(
+        &self,
+        id: uuid::Uuid,
+        active: bool,
+    ) -> Result<ActivityCategory, RepositoryError> {
+        SqlxActivityCategoryRepository::new(self.pool.clone())
+            .set_active(id, active)
+            .await
+    }
+
+    pub async fn delete_activity_category(&self, id: uuid::Uuid) -> Result<(), RepositoryError> {
+        SqlxActivityCategoryRepository::new(self.pool.clone())
+            .delete(id)
+            .await
     }
 
     pub async fn list_pedagogical_models(

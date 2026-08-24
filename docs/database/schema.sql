@@ -298,3 +298,45 @@ CREATE INDEX idx_pedagogical_models_active
 INSERT INTO public.pedagogical_models (code, name)
 VALUES ('ADDIE', 'ADDIE')
 ON CONFLICT DO NOTHING;
+
+-- public.activity_categories definition
+
+CREATE TABLE public.activity_categories (
+	id uuid DEFAULT uuid_generate_v4() NOT NULL,
+	model_id uuid NOT NULL,
+	code varchar(100) NOT NULL,
+	name varchar(255) NOT NULL,
+	sort_order int4 NOT NULL,
+	active bool DEFAULT true NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT activity_categories_pkey PRIMARY KEY (id),
+	CONSTRAINT chk_activity_categories_sort_order CHECK (sort_order > 0),
+	CONSTRAINT fk_activity_categories_model FOREIGN KEY (model_id)
+		REFERENCES public.pedagogical_models(id),
+	CONSTRAINT uq_activity_categories_id_model UNIQUE (id, model_id),
+	CONSTRAINT uq_activity_categories_model_sort UNIQUE (model_id, sort_order)
+);
+
+CREATE UNIQUE INDEX uq_activity_categories_model_code_ci
+    ON public.activity_categories (model_id, LOWER(code));
+
+CREATE INDEX idx_activity_categories_model
+    ON public.activity_categories (model_id);
+
+CREATE INDEX idx_activity_categories_active
+    ON public.activity_categories (active);
+
+INSERT INTO public.activity_categories (model_id, code, name, sort_order)
+SELECT model.id, seed.code, seed.name, seed.sort_order
+FROM public.pedagogical_models AS model
+CROSS JOIN (
+    VALUES
+        ('ANALYSIS', 'Análisis', 1),
+        ('DESIGN', 'Diseño', 2),
+        ('DEVELOPMENT', 'Desarrollo', 3),
+        ('IMPLEMENTATION', 'Implementación', 4),
+        ('EVALUATION', 'Evaluación', 5)
+) AS seed(code, name, sort_order)
+WHERE LOWER(model.code) = 'addie'
+ON CONFLICT DO NOTHING;
