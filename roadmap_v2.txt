@@ -1,0 +1,1880 @@
+ROADMAP V2 - CONTEXTO ACADÉMICO, CURSO/GRUPO Y JERARQUÍA ADDIE
+
+INTRODUCCIÓN
+
+Este documento define la propuesta de evolución para soportar el contexto académico del docente y la estructura de actividades según el modelo ADDIE, sin romper la base funcional actual del servicio de tracking de actividades.
+
+El objetivo es ampliar la información que se presenta al docente y la forma en que selecciona actividades, manteniendo la arquitectura actual por capas y sin introducir rediseños innecesarios.
+
+
+1. OBJETIVO DE NEGOCIO
+
+1.1. Permitir visualizar al docente el contexto académico en el que está trabajando.
+1.2. Soportar periodos académicos con distintos formatos de granularidad:
+    - 2026-A / 2026-B
+    - 2026.1 / 2026.2 / 2026.3 / 2026.4
+    - extensible a futuros formatos institucionales
+1.3. Permitir seleccionar curso y grupo asociado a la jornada de trabajo.
+1.4. Permitir organizar actividades bajo una jerarquía de catálogo:
+    - Modelo pedagógico
+    - Categoría
+    - Actividad
+1.5. Mantener un flujo UX claro para el docente sin obligarlo a elegir primero una categoría si no lo necesita.
+1.6. Dejar la base preparada para evolución futura sin afectar el tracking de tiempo actual.
+
+
+2. PRINCIPIOS DE DISEÑO
+
+2.1. Separar contexto académico de tracking de tiempo.
+    - Los eventos de sesión deben registrar tiempo y actividad, pero no deben depender de una estructura rígida de curso/grupo/periodo.
+2.2. Mantener catálogo y contexto como entidades independientes.
+2.3. Soportar flexibilidad en el formato del periodo académico.
+2.4. No forzar una jerarquía rígida en la UX si el catálogo es pequeño.
+2.5. Mantener la jerarquía ADDIE como modelo administrativo, no como un “hack” del frontend.
+2.6. Priorizar estabilidad sobre generalización prematura.
+
+
+3. PROPUESTA DE MODELO DE DOMINIO
+
+3.1. Periodo académico
+    Entidad:
+    - id
+    - code
+    - label
+    - academic_period_type_id
+    - start_date
+    - end_date
+    - active
+
+    Ejemplos:
+    - 2026-A / 2026-B
+    - 2026.1 / 2026.2 / 2026.3 / 2026.4
+
+    Recomendación:
+    - code: valor técnico para lógica y comparaciones
+    - label: valor visible para el docente
+
+3.1.1. Tipo de periodo académico
+    Entidad administrable:
+    - id
+    - code
+    - name
+    - active
+
+    Ejemplos iniciales posibles:
+    - Semester
+    - FourMonth
+    - Trimester
+    - Custom
+
+    Los tipos no se implementarán como enum cerrado. Administración podrá crear,
+    activar e inactivar tipos sin modificar el código del servicio.
+
+3.2. Curso
+    Entidad:
+    - id
+    - code
+    - name
+    - active
+
+3.3. Grupo
+    Entidad:
+    - id
+    - course_id
+    - code
+    - name
+    - active
+
+    Importante:
+    - El mismo curso puede tener varios grupos.
+    - Un grupo pertenece a un curso concreto.
+
+3.4. Asignación docente / contexto de trabajo
+    Entidad de relación:
+    - id
+    - teacher_id
+    - course_id
+    - group_id
+    - academic_period_id
+    - active
+
+    Esta entidad permite modelar de forma consistente el contexto real en el que el docente trabaja.
+
+3.5. Modelo ADDIE
+    Entidad:
+    - id
+    - code
+    - name
+    - active
+
+    Ejemplo:
+    - ADDIE
+
+3.6. Categoría ADDIE
+    Entidad:
+    - id
+    - model_id
+    - code
+    - name
+    - sort_order
+    - active
+
+    Ejemplos:
+    - Analysis
+    - Design
+    - Implementation
+    - Evaluation
+
+3.7. Actividad
+    Entidad existente, ya utilizada por el servicio:
+    - id
+    - code
+    - name
+    - description
+    - active
+
+    Nueva relación recomendada:
+    - activity_id
+    - category_id
+    - model_id
+
+    Esto permite que la actividad viva en el catálogo de la organización y tenga una clasificación pedagógica.
+
+3.8. Relación actividad + curso/grupo/periodo
+    La asociación más útil puede ser la siguiente:
+    - activity_id
+    - course_id
+    - group_id
+    - academic_period_id
+    - optional teacher_id
+
+    Esto permite definir qué actividades están disponibles para un contexto concreto, sin duplicar la lógica del tracking.
+
+
+4. RECOMENDACIÓN UX
+
+4.1. Flujo sugerido:
+    1. Seleccionar periodo académico
+    2. Seleccionar curso
+    3. Seleccionar grupo
+    4. Ver catálogo de actividades
+    5. Filtrar por categoría ADDIE o ver todas
+    6. Seleccionar actividad para iniciar trabajo
+
+4.2. Recomendación de UI:
+    - Mantener un selector de periodo visible
+    - Ubicar curso y grupo en un panel contextual
+    - Mostrar actividades agrupadas por categoría
+    - Añadir opción "Todas" para evitar fricción
+    - Permitir búsqueda por nombre o código
+
+4.3. Recomendación funcional:
+    - No hacer obligatorio elegir categoría primero.
+    - Sí ofrecerla como filtro visual y de organización.
+
+
+5. RECOMENDACIÓN DE CATALOGACIÓN
+
+5.1. El modelo ADDIE debe ser definido por administración.
+5.2. Las categorías deben estar bajo ese modelo.
+5.3. Las actividades deben ser definidas por administración y luego asociadas a categorías.
+5.4. La asociación con curso, grupo y periodo debe ocurrir en una capa de “contexto de enseñanza” y no en el evento de tracking.
+5.5. El sistema debe soportar que la misma actividad exista en diferentes cursos o grupos sin duplicar el catálogo base.
+
+
+6. ARQUITECTURA PROPUESTA (SIN ROMPER EL SERVICIO ACTUAL)
+
+6.1. Capa de dominio
+    - No agregar SQLx ni detalles de infraestructura.
+    - Agregar entidades conceptuales para:
+        - AcademicPeriod
+        - Course
+        - Group
+        - PedagogicalModel
+        - ActivityCategory
+        - TeachingContext
+
+6.2. Capa de aplicación
+    - Repositorios para las nuevas entidades.
+    - Casos de uso para:
+        - listar periodos
+        - listar cursos
+        - listar grupos por curso
+        - listar modelos ADDIE
+        - listar categorías por modelo
+        - listar actividades por categoría/contexto
+        - resolver actividades para un docente por periodo/curso/grupo
+
+6.3. Capa de infraestructura
+    - PostgreSQL para las nuevas tablas.
+    - Persistencia de asociaciones.
+    - Consultas para resolver catálogo efectivo por contexto.
+
+6.4. Capa HTTP
+    - Endpoints de consulta para:
+        - /academic-periods
+        - /courses
+        - /groups?course_id=
+        - /pedagogical-models
+        - /activity-categories?model_id=
+        - /activities?course_id=&group_id=&period_id=&category_id=
+
+
+7. PROPUESTA DE TABLAS
+
+7.1. academic_periods
+    - id
+    - code
+    - label
+    - academic_period_type_id
+    - start_date
+    - end_date
+    - active
+    - created_at
+    - updated_at
+
+7.1.1. academic_period_types
+    - id
+    - code
+    - name
+    - active
+    - created_at
+    - updated_at
+
+7.2. courses
+    - id
+    - code
+    - name
+    - active
+    - created_at
+    - updated_at
+
+7.3. groups
+    - id
+    - course_id
+    - code
+    - name
+    - active
+    - created_at
+    - updated_at
+
+7.4. pedagogical_models
+    - id
+    - code
+    - name
+    - active
+    - created_at
+    - updated_at
+
+7.5. activity_categories
+    - id
+    - model_id
+    - code
+    - name
+    - sort_order
+    - active
+    - created_at
+    - updated_at
+
+7.6. activity_catalog_entries
+    - id
+    - activity_id
+    - category_id
+    - model_id
+    - active
+    - created_at
+    - updated_at
+
+7.7. teaching_contexts
+    - id
+    - teacher_id
+    - academic_period_id
+    - course_id
+    - group_id
+    - active
+    - created_at
+    - updated_at
+
+7.8. activity_availability
+    - id
+    - activity_id
+    - course_id
+    - group_id
+    - academic_period_id
+    - teacher_id (opcional)
+    - active
+    - created_at
+    - updated_at
+
+
+8. DECISIÓN SOBRE FORMATO DE PERIODO ACADÉMICO
+
+8.1. Se recomienda un diseño de código flexible:
+    - 2026-A
+    - 2026-B
+    - 2026.1
+    - 2026.2
+    - 2026.3
+    - 2026.4
+
+8.2. Evitar un enum acotado a dos valores.
+8.3. Mantener la visualización del usuario amigable.
+8.4. Permitir evolución a modelos institucionales distintos con una estructura normalizada.
+
+
+9. PLAN DE SPRINTS
+
+Estados:
+    - EN DEFINICIÓN: se están cerrando decisiones antes de implementar.
+    - PENDIENTE: todavía no se ha iniciado.
+    - BLOQUEADO: depende de decisiones o entregables anteriores.
+    - EN IMPLEMENTACIÓN: existe trabajo de código en curso.
+    - COMPLETADO: entregables implementados y pruebas aprobadas.
+
+SPRINT 1 - DEFINICIÓN DEL MODELO DE CONTEXTO ACADÉMICO
+    Estado: EN DEFINICIÓN TÉCNICA; decisiones funcionales completadas
+
+    Objetivo:
+    Definir las entidades base: academic_period_types, academic_periods, courses,
+    groups y teaching_contexts.
+
+    Entregables:
+    - Diagrama de entidades
+    - Reglas del negocio
+    - DDL inicial de tablas
+    - Definición de validaciones básicas
+
+    Criterio de aceptación:
+    - El docente puede seleccionar periodo, curso y grupo de forma consistente
+    - El mismo curso puede tener varios grupos
+    - Un periodo puede ser semestral o por trimestre o por custom format
+
+SPRINT 2 - MODELO PEDAGÓGICO ADDIE Y CATEGORÍAS
+    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+
+    Objetivo:
+    Crear el modelo de aprendizaje ADDIE y sus categorías.
+
+    Entregables:
+    - pedagogical_models
+    - activity_categories
+    - catálogo raíz ADDIE
+    - datos iniciales para análisis, diseño, implementación y evaluación
+
+    Criterio de aceptación:
+    - La administración puede crear y consultar modelos y categorías
+    - Las categorías quedan ordenadas y activas
+
+SPRINT 3 - ASOCIACIÓN DE ACTIVIDADES A CATEGORÍAS
+    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+
+    Objetivo:
+    Conectar el catálogo de actividades existentes con la jerarquía ADDIE.
+
+    Entregables:
+    - activity_catalog_entries
+    - repositorios y casos de uso para asociación
+    - validación de actividad única por categoría/modelo
+
+    Criterio de aceptación:
+    - Una actividad se puede categorizar dentro de un modelo ADDIE
+    - La misma actividad puede estar asociada a una categoría concreta
+
+SPRINT 4 - CONSULTA DE ACTIVIDADES POR CONTEXTO
+    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+
+    Objetivo:
+    Resolver qué actividades están disponibles para un docente según periodo, curso, grupo y categoría.
+
+    Entregables:
+    - use case de resolución de catálogo por contexto
+    - API de consulta de actividades disponible por contexto
+    - filtro por categoría y búsqueda textual
+
+    Criterio de aceptación:
+    - El docente obtiene actividades según su contexto académico
+    - La consulta admite "todas" o una categoría específica
+
+SPRINT 5 - UX DEL FRONT Y FLUJO DE SELECCIÓN (esta parte no va aqui porque es para el frontend y aqui solo manejamos backend)
+    Estado: FUERA DEL ALCANCE DE ESTE REPOSITORIO
+
+    Objetivo:
+    Diseñar la experiencia del docente en la UI.
+
+    Entregables:
+    - flujo de selección de periodo, curso, grupo y actividad
+    - vista jerárquica por categoría
+    - opción de búsqueda rápida y filtro todas
+
+    Criterio de aceptación:
+    - El docente alcanza la actividad en menos de 3 pasos clave
+    - La UX evita cargar información innecesaria
+
+SPRINT 6 - INTEGRACIÓN CON EL TRACKING DE TIEMPO
+    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+
+    Objetivo:
+    Recordar el contexto académico junto con cada sesión de trabajo.
+
+    Entregables:
+    - extensión del payload de tracking
+    - persistencia del contexto en actividad_sessions o tablas auxiliares
+    - validación de integridad con contexto válido
+
+    Criterio de aceptación:
+    - Cada sesión queda vinculada al contexto correcto
+    - El análisis posterior puede agrupar por periodo, curso, grupo y categoría
+
+SPRINT 7 - REPORTES Y ANÁLISIS
+    Estado: DEFINICIÓN FUNCIONAL COMPLETADA
+
+    Objetivo:
+    Preparar la capa de análisis de esfuerzo docente.
+
+    Entregables:
+    - reportes por periodo
+    - reportes por curso/grupo
+    - reportes por categoría ADDIE
+    - reportes por actividad
+
+    Criterio de aceptación:
+    - El docente y la administración pueden ver esfuerzo por contexto y por etapa pedagógica
+
+SPRINT 8 - OPTIMIZACIÓN Y ESCALABILIDAD
+    Estado: DEFINICIÓN FUNCIONAL COMPLETADA; ejecución bloqueada por mediciones
+    de los sprints anteriores
+
+    Objetivo:
+    Preparar la solución para extensibilidad institucional futura.
+
+    Entregables:
+    - soporte a más periodos institucionales
+    - validación de múltiples modelos pedagógicos
+    - soporte de varios docentes por grupo/curso
+    - índices y optimización de consultas
+
+    Criterio de aceptación:
+    - El sistema soporta otros tipos de organización académica sin refactor mayor
+
+
+10. RECOMENDACIÓN DE IMPLEMENTACIÓN INICIAL
+
+10.1. Comenzar por:
+    - Periodo académico
+    - Curso
+    - Grupo
+    - Contexto docente
+
+10.2. Luego continuar con:
+    - Modelo ADDIE
+    - Categorías
+    - Asociación de actividades
+
+10.3. Después avanzar con:
+    - consulta contextual de actividades
+    - frontend UX
+    - integración con sesión de trabajo
+
+Esto resulta en un despliegue progresivo y operativo, sin romper la base actual.
+
+
+11. CONCLUSIÓN
+
+La propuesta es sólida porque mantiene la lógica de tracking separada del contexto académico y pedagógico, y permite una evolución natural del sistema.
+
+La decisión más importante es esta:
+- el docente no debe seleccionar actividad “a ciegas” sin contexto
+- pero tampoco debe ser forzado a elegir una categoría antes de ver el catálogo
+
+Por ello, la mejor experiencia es:
+- contexto académico primero
+- curso/grupo después
+- catálogo con jerarquía y filtro de categoría
+- opción "todas" activa para flexibilidad
+
+Esto ofrece una solución escalable, clara y consistente con la arquitectura actual del servicio.
+
+
+12. VALIDACIÓN CONTRA LA IMPLEMENTACIÓN ACTUAL
+
+12.1. Elementos que deben conservarse
+    - activity_definitions continúa siendo el catálogo base de actividades.
+    - activity_segments.activity_definition_id continúa referenciando
+      activity_definitions.id.
+    - POST /activity-events/batch conserva su contrato actual y su semántica
+      offline-first e idempotente.
+    - teacher_id continúa obteniéndose exclusivamente del claim sub del JWT.
+    - Domain y Application no deben conocer SQLx.
+    - La persistencia transaccional existente de sesiones, segmentos y eventos
+      no debe alterarse hasta definir explícitamente la integración del contexto.
+    - Las rutas y respuestas existentes deben conservar compatibilidad hacia
+      atrás salvo decisión documentada en un sprint posterior.
+
+12.2. Estado real relacionado
+    - Ya existen activity_definitions, su administración y su consulta HTTP.
+    - Ya existen consultas de sesiones, detalle e historial.
+    - activity_sessions ya almacena teacher_id y capture_mode.
+    - No existen todavía en docs/database/schema.sql las tablas académicas ni
+      las tablas de clasificación pedagógica propuestas en este documento.
+
+12.3. Inconsistencia que debe resolverse antes de integrar tracking
+    - El principio 2.1 indica que los eventos no deben depender de una estructura
+      rígida de curso, grupo y periodo.
+    - El Sprint 6 propone extender el payload de tracking con ese contexto.
+    - Debe decidirse si la sesión guardará una referencia opcional a un contexto,
+      si se usará una tabla auxiliar o si el evento SessionStarted incorporará
+      datos de contexto. No se debe modificar el contrato HTTP actual hasta
+      resolver esta decisión y definir compatibilidad con clientes instalados.
+
+
+13. PUNTOS POR DEFINIR ANTES DE IMPLEMENTAR
+
+13.1. Decisiones transversales bloqueantes
+    - ✅ Los catálogos académicos serán globales dentro de este servicio.
+    - ✅ Este servicio será la fuente de verdad y no se sincronizará con otro
+      sistema institucional.
+    - ✅ teacher_id se aceptará como UUID proveniente de AuthService. No se creará
+      una foreign key local ni una validación adicional contra otro servicio.
+    - ✅ Admin administrará tipos, periodos, cursos, grupos y teaching_contexts.
+      Teacher consultará sus contextos y los catálogos necesarios.
+    - ✅ Las tablas nuevas y ALTER TABLE se documentarán en
+      docs/database/schema.sql; no se incorpora por ahora otra herramienta.
+    - ✅ Los UUID serán generados por PostgreSQL.
+    - ✅ Límites iniciales: code 100, name 255 y label 255 caracteres.
+    - ✅ Los códigos serán únicos sin distinguir mayúsculas y minúsculas.
+    - ✅ La política de active, estado e inactivación se define en la sección 16.
+
+13.2. Sprint 1 - contexto académico
+    - ✅ Course será un catálogo estable y group pertenecerá a course.
+    - ✅ Los códigos de grupo podrán reutilizarse entre periodos. Cada uso se
+      distinguirá mediante teaching_contexts y academic_period_id.
+    - ✅ teaching_contexts representará la asignación del docente a un grupo en
+      un periodo, no una preferencia temporal de la interfaz.
+    - ✅ Un docente podrá tener varios teaching_contexts activos simultáneamente.
+    - ✅ Los códigos se compararán sin distinguir mayúsculas y minúsculas.
+    - ✅ Periodos, cursos, grupos y teaching_contexts serán administrados por
+      usuarios con permiso activitytracking.admin.
+    - ✅ Se permitirán periodos con rangos de fechas superpuestos para soportar
+      calendarios y periodos especiales.
+    - ✅ active será un control administrativo explícito para activar o inactivar
+      registros y no se calculará automáticamente a partir de las fechas.
+    - ✅ Los tipos de periodo serán registros administrables en
+      academic_period_types y no un enum cerrado en código.
+    - ✅ teaching_contexts almacenará teacher_id, academic_period_id y group_id.
+      El curso se resolverá mediante groups.course_id.
+    - ✅ No existirá contexto predeterminado. El docente seleccionará uno de sus
+      contextos asignados al iniciar una sesión.
+    - Definir cómo se determinan los periodos vigentes cuando existen rangos
+      superpuestos y más de uno está activo.
+    - Ajustar el criterio de aceptación: este sprint solo puede garantizar el
+      modelo, DDL y reglas. La selección por el docente requiere casos de uso y
+      endpoints, que todavía no aparecen como entregables del Sprint 1.
+
+13.3. Sprint 2 - modelo pedagógico y categorías
+    - Confirmar si ADDIE será el único modelo inicial o si desde el primer sprint
+      se expondrá administración de múltiples modelos.
+    - Confirmar las categorías iniciales. La lista actual omite Development,
+      componente habitual de ADDIE, por lo que no debe crearse el seed hasta
+      validar la taxonomía requerida por la tesis.
+    - Definir unicidad de code y sort_order dentro de cada modelo.
+    - Definir si se requiere CRUD completo, cambio de estado o solo consulta y
+      carga inicial administrada.
+    - Definir el comportamiento al desactivar un modelo que conserva categorías
+      o asociaciones activas.
+
+13.4. Sprint 3 - asociación de actividades
+    - Resolver si una actividad puede pertenecer a una o varias categorías del
+      mismo modelo.
+    - Eliminar o justificar model_id en activity_catalog_entries: category_id ya
+      determina el modelo y almacenar ambos puede producir inconsistencias.
+    - Reemplazar el criterio ambiguo "actividad única por categoría/modelo" por
+      una restricción concreta de unicidad.
+    - Definir si una actividad sin categoría continúa visible en el catálogo
+      actual. Para compatibilidad, no debe dejar de estar disponible por defecto.
+    - Definir endpoints, DTOs y permisos administrativos para crear, consultar,
+      actualizar y desactivar asociaciones.
+
+13.5. Sprint 4 - disponibilidad por contexto
+    - Resolver si activity_availability debe referenciar teaching_context_id o
+      repetir course_id, group_id, academic_period_id y teacher_id. Mantener ambas
+      representaciones sin una regla clara puede generar combinaciones inválidas.
+    - Definir precedencia entre disponibilidad general y específica por docente.
+    - Definir si la ausencia de asociaciones significa "todas disponibles" o
+      "ninguna disponible". Esto afecta directamente la compatibilidad con el
+      catálogo ya implementado.
+    - Definir si el backend recibe teacher_id implícitamente desde JWT y valida
+      que el contexto solicitado pertenece al docente.
+    - Definir si se extiende GET /activity-definitions o se crea una ruta nueva.
+      La propuesta /activities podría duplicar el recurso HTTP existente.
+    - Definir paginación, orden, búsqueda, filtros y forma exacta de la respuesta.
+
+13.6. Sprint 5 - UX
+    - Este sprint pertenece principalmente al cliente móvil. Definir qué
+      entregables quedan en este repositorio y cuáles en el repositorio móvil.
+    - Validar el criterio "menos de 3 pasos" frente al flujo propuesto, que enumera
+      periodo, curso, grupo y actividad como selecciones separadas.
+    - Definir estados vacío, sin conexión, caché local y sincronización de los
+      catálogos necesarios para conservar el comportamiento offline-first.
+
+13.7. Sprint 6 - integración con tracking
+    - Decidir dónde se persiste el contexto de la sesión y si debe ser un snapshot
+      histórico inmutable o una referencia a datos que pueden cambiar.
+    - Definir si el contexto es obligatorio u opcional. Para compatibilidad con
+      clientes actuales debe ser opcional o tener una estrategia de migración.
+    - Definir en qué momento se fija y si puede editarse después de iniciar o
+      completar la sesión.
+    - Definir validaciones cuando el contexto o una asociación se desactiva luego
+      de trabajar offline pero antes de sincronizar el batch.
+    - Definir cambios exactos en SessionStarted, DTO, ActivityEvent,
+      ActivitySession, activity_sessions, payload_json y respuestas de consulta.
+    - Confirmar si toda la persistencia continúa dentro de la transacción actual
+      del batch.
+
+13.8. Sprint 7 - reportes
+    - Definir métricas, dimensiones, rangos de fecha, zona horaria y reglas de
+      agregación antes de diseñar tablas o endpoints.
+    - Definir alcance teacher/admin y si administración puede consultar todos los
+      docentes.
+    - Definir si la categoría se resuelve con su valor actual o mediante snapshot
+      histórico al momento de la sesión.
+    - Definir paginación, formato de respuesta y necesidad de exportación.
+
+13.9. Sprint 8 - optimización
+    - No definir índices ni optimizaciones antes de disponer de consultas reales y
+      resultados de medición.
+    - "Soporte de varios docentes por grupo/curso" debe resolverse en el modelo de
+      Sprint 1; dejarlo para Sprint 8 podría exigir cambiar claves y contratos.
+    - Definir volumen esperado de docentes, contextos, actividades, sesiones y
+      retención histórica para establecer criterios medibles.
+
+
+14. ORDEN INCREMENTAL PROPUESTO
+
+14.1. Antes del Sprint 1
+    - Resolver únicamente las decisiones bloqueantes de 13.1 y 13.2.
+    - Documentar el modelo relacional y las restricciones acordadas.
+    - No modificar todavía eventos, sesiones ni endpoints existentes.
+
+14.2. Primera entrega implementable
+    - Agregar DDL de academic_periods, courses, groups y teaching_contexts.
+    - Agregar modelos de Domain y contratos de Application mínimos.
+    - Implementar primero consultas PostgreSQL y pruebas de persistencia.
+    - Incorporar endpoints de consulta protegidos y sus pruebas HTTP.
+    - Ejecutar después de cada incremento:
+        cargo fmt
+        cargo check --tests
+        cargo test -- --test-threads=1
+
+14.3. Regla para continuar entre sprints
+    - Cerrar las decisiones del sprint siguiente antes de modificar código.
+    - Mantener cada cambio limitado a un recurso o flujo comprobable.
+    - Consultar antes de cualquier cambio que altere contratos existentes, el
+      esquema transaccional del batch o decisiones arquitectónicas actuales.
+
+
+15. DECISIONES REFINADAS
+
+15.1. Modelo general confirmado
+    - El contexto académico se modelará mediante entidades separadas.
+    - activity_definitions se mantendrá como catálogo base de actividades.
+    - La clasificación seguirá la jerarquía modelo pedagógico -> categoría ->
+      actividad.
+    - La relación docente / curso / grupo / periodo representará el contexto de
+      uso y se modelará mediante teaching_contexts.
+    - La UX progresiva periodo -> curso/grupo -> categoría o filtro -> actividad
+      se implementará en el frontend.
+    - Este servicio sí debe proporcionar los datos, filtros, autorizaciones y
+      validaciones necesarios para soportar ese flujo, pero no implementará la UX.
+
+15.2. Decisión confirmada para curso y grupo
+    - Course representa la asignatura o curso estable, por ejemplo Programación
+      I, Cálculo I o Bases de Datos.
+    - Group representa una división del curso, por ejemplo A, B, 01 o 02.
+    - No se crearán cursos duplicados denominados "Curso A" y "Curso B" cuando
+      ambos correspondan a la misma asignatura. Se utilizará un curso con varios
+      grupos.
+    - Group pertenecerá a course y teaching_contexts lo asociará con un docente y
+      un periodo académico.
+    - Los códigos A/B podrán reutilizarse entre periodos. Por ejemplo,
+      Programación / grupo A / 2026-A y Programación / grupo A / 2026-B serán
+      contextos diferentes aunque utilicen el mismo course_id y group_id.
+    - Esta decisión mantiene el modelo mínimo. Si posteriormente un grupo necesita
+      atributos propios por periodo, deberá evaluarse una entidad de oferta de
+      curso antes de cambiar las claves existentes.
+
+15.3. Función de teaching_contexts
+    - teaching_contexts no sustituye academic_periods, courses ni groups.
+    - Es la entidad de relación que indica que un docente trabaja con un curso y
+      grupo determinados durante un periodo académico.
+    - Permitirá validar qué contextos puede consultar y seleccionar el docente.
+    - Un docente podrá tener varios contextos activos porque puede orientar varios
+      cursos o grupos durante el mismo periodo.
+    - Al iniciar una sesión, el docente podrá indicar a cuál de sus contextos
+      académicos dedicará el tiempo. El cambio concreto al contrato de tracking se
+      definirá antes del Sprint 6.
+    - El selector mostrará al menos course.name y group.code, por ejemplo:
+      Programación I - A, Programación I - B o Programación II - A.
+    - El periodo no necesita mostrarse como paso separado cuando el backend puede
+      resolver los contextos correspondientes al periodo vigente. No obstante,
+      academic_period_id permanece dentro de teaching_contexts para conservar la
+      identidad y el análisis histórico del contexto.
+    - No representa la selección temporal actual de la pantalla. El frontend puede
+      recordar esa selección localmente sin crear un registro nuevo en cada uso.
+
+15.4. Restricciones iniciales propuestas
+    - academic_periods.code debe ser único.
+    - courses.code debe ser único.
+    - groups debe impedir dos grupos con el mismo code dentro del mismo course:
+      UNIQUE (course_id, code).
+    - teaching_contexts debe impedir duplicar la misma asignación:
+      UNIQUE (teacher_id, academic_period_id, group_id).
+    - teaching_contexts no almacenará course_id. El curso se resolverá mediante
+      la relación groups.course_id, evitando información redundante.
+    - start_date debe ser anterior o igual a end_date.
+    - La desactivación no debe eliminar registros referenciados históricamente.
+
+    Decisión confirmada:
+    - Los códigos serán únicos sin distinguir mayúsculas y minúsculas. Por tanto,
+      "prog-1" y "PROG-1" se considerarán el mismo código dentro del alcance de
+      su restricción de unicidad.
+
+    Decisiones confirmadas:
+    - Se permitirán periodos con rangos de fechas superpuestos.
+    - active será un estado administrativo explícito e independiente de las fechas.
+    - Cuando existan varios periodos activos y vigentes con fechas superpuestas,
+      se devolverán los contextos correspondientes a todos ellos.
+    - Si dos contextos producen la misma etiqueta course/group, la respuesta debe
+      incluir información del periodo para que el frontend pueda diferenciarlos.
+    - Longitudes máximas iniciales: code 100 caracteres, name 255 caracteres y
+      label 255 caracteres.
+
+15.5. Administración y permisos
+    - Los tipos de periodo y los periodos académicos serán administrados únicamente
+      por usuarios con permiso activitytracking.admin.
+    - Cursos, grupos y teaching_contexts también serán administrados únicamente
+      por usuarios con permiso activitytracking.admin para mantener control y
+      estandarización.
+    - Teacher podrá consultar exclusivamente los teaching_contexts que le hayan
+      sido asignados y los catálogos necesarios para seleccionar su contexto.
+    - Admin conservará acceso de administración y consulta global.
+
+15.5.1. Significado de periodos superpuestos
+    - Dos periodos se superponen cuando sus rangos de fechas coinciden total o
+      parcialmente. Ejemplo: 2026-A desde enero hasta junio y 2026-T2 desde abril
+      hasta junio.
+    - Esto puede ser válido si una institución maneja simultáneamente calendarios
+      semestrales, trimestrales, cursos intensivos u otros periodos especiales.
+    - Se permitirán solapamientos para soportar estos casos.
+    - Cuando dos o más periodos activos incluyan la fecha actual, todos se
+      considerarán vigentes y se devolverán sus teaching_contexts.
+
+15.6. Evolución del esquema
+    - Las tablas nuevas se agregarán a docs/database/schema.sql.
+    - Los cambios sobre tablas existentes se documentarán mediante ALTER TABLE.
+    - No se introduce por ahora una herramienta nueva de migraciones.
+    - Cada cambio de esquema debe acompañarse de los modelos, repositorios y
+      pruebas que correspondan al incremento implementado.
+    - Los UUID de las nuevas tablas serán generados por PostgreSQL mediante
+      uuid_generate_v4(), manteniendo el criterio actual de activity_definitions.
+    - Los catálogos académicos se crearán y administrarán completamente dentro de
+      este servicio. No se implementará sincronización con sistemas externos.
+
+15.7. Integración futura con sesiones
+    - El posible vínculo entre ActivitySession y teaching_contexts se definirá con
+      el Sprint 1 cerrado y antes de iniciar el Sprint 6.
+    - Cualquier cambio conservará compatibilidad con sesiones y clientes actuales,
+      o se consultará antes de modificar el contrato existente.
+
+15.8. Cierre de decisiones funcionales del Sprint 1
+    - ✅ Operaciones HTTP de la sección 17.1 aprobadas.
+    - ✅ Validaciones de la sección 17.2 aprobadas.
+    - ✅ Respuesta de contextos de la sección 17.3 aprobada.
+    - Las decisiones funcionales están cerradas. El sprint continúa EN DEFINICIÓN
+      hasta completar el diseño relacional y dividir la implementación incremental.
+
+
+16. CRITERIO PARA ACTIVE, ESTADO Y ELIMINACIÓN
+
+16.1. Regla general
+    - active indica si un registro de catálogo o una asociación puede utilizarse
+      para nuevas operaciones.
+    - Un estado representa etapas diferentes de un flujo de negocio y solo debe
+      agregarse cuando existan transiciones con reglas distintas, por ejemplo
+      Pending -> Approved -> Rejected.
+    - No se agregará un campo status cuando active resuelva únicamente la
+      disponibilidad del registro.
+    - La inactivación conserva las referencias históricas y evita seleccionar el
+      registro en nuevas sesiones o asignaciones.
+    - La eliminación física se permitirá solamente cuando el registro nunca haya
+      sido referenciado y no tenga entidades dependientes.
+
+16.2. Entidades que requieren active, sin estado adicional
+    - academic_period_types: active permite dejar de ofrecer un tipo para periodos
+      nuevos. Si está referenciado, no se elimina físicamente.
+    - academic_periods: active habilita su uso administrativo. La vigencia se
+      calcula adicionalmente con start_date y end_date.
+    - courses: active controla si puede utilizarse en nuevos grupos y contextos.
+    - groups: active controla si puede utilizarse en nuevos teaching_contexts.
+    - teaching_contexts: active controla si el docente puede seleccionarlo para
+      iniciar nuevas sesiones.
+    - pedagogical_models: active controla su disponibilidad sin eliminar su
+      clasificación histórica.
+    - activity_categories: active controla si aparece para nuevas asociaciones y
+      filtros.
+    - activity_catalog_entries: active controla la clasificación vigente de una
+      actividad sin borrar asociaciones históricas.
+    - activity_availability: active controla si una actividad continúa disponible
+      para un contexto.
+    - activity_definitions conserva el campo active ya implementado.
+
+16.3. Entidades que ya requieren estado de negocio
+    - activity_sessions conserva SessionState porque Started, Paused, Completed y
+      Cancelled tienen transiciones y comportamiento de dominio diferentes.
+    - activity_suggestions conserva status porque Pending, Approved, Rejected y
+      Cancelled representan un flujo de revisión.
+    - teacher_onboarding conserva initial_survey_status porque Pending y Completed
+      representan avance de un proceso.
+
+16.4. Periodos académicos
+    - No se agregará inicialmente status como Draft, Open o Closed.
+    - Un periodo será seleccionable cuando active = true y la fecha actual esté
+      entre start_date y end_date, inclusive.
+    - Un periodo futuro puede estar active = true sin considerarse todavía vigente.
+    - Un periodo finalizado se conserva para consultas históricas aunque continúe
+      activo; dejará de ser vigente por sus fechas.
+    - Administración podrá usar active = false para ocultarlo o bloquear su uso
+      independientemente del rango de fechas.
+    - Si posteriormente se requieren publicación, cierre administrativo o bloqueo
+      de modificaciones, deberá definirse un estado de ciclo de vida en un sprint
+      específico y no inferirse a partir de active.
+
+16.5. Efecto de inactivaciones relacionadas
+    - Inactivar un tipo de periodo no modifica ni inactiva automáticamente los
+      periodos existentes de ese tipo.
+    - Inactivar un curso no modifica registros históricos. Impide crear grupos o
+      contextos nuevos asociados al curso.
+    - Inactivar un grupo no inactiva automáticamente sus teaching_contexts, pero
+      estos no podrán ofrecerse para iniciar nuevas sesiones mientras el grupo esté
+      inactivo.
+    - Inactivar un periodo impide seleccionar todos sus teaching_contexts para
+      sesiones nuevas, sin modificar el valor active de cada contexto.
+    - Inactivar un teaching_context impide nuevas selecciones, pero las sesiones
+      históricas que lo referencien deben continuar consultándose.
+    - No se implementarán actualizaciones en cascada del campo active salvo que se
+      acuerde explícitamente para una entidad concreta.
+
+
+17. DECISIONES APROBADAS PARA EL SPRINT 1
+
+17.1. Operaciones HTTP aprobadas
+
+    Administración de tipos de periodo:
+        GET    /academic-period-types
+        GET    /academic-period-types/{id}
+        POST   /academic-period-types
+        PUT    /academic-period-types/{id}
+        PATCH  /academic-period-types/{id}/status
+        DELETE /academic-period-types/{id}
+
+    Administración de periodos:
+        GET    /academic-periods
+        GET    /academic-periods/{id}
+        POST   /academic-periods
+        PUT    /academic-periods/{id}
+        PATCH  /academic-periods/{id}/status
+        DELETE /academic-periods/{id}
+
+    Administración de cursos:
+        GET    /courses
+        GET    /courses/{id}
+        POST   /courses
+        PUT    /courses/{id}
+        PATCH  /courses/{id}/status
+        DELETE /courses/{id}
+
+    Administración de grupos:
+        GET    /groups?course_id=
+        GET    /groups/{id}
+        POST   /groups
+        PUT    /groups/{id}
+        PATCH  /groups/{id}/status
+        DELETE /groups/{id}
+
+    Administración de asignaciones:
+        GET    /teaching-contexts
+        GET    /teaching-contexts/{id}
+        POST   /teaching-contexts
+        PATCH  /teaching-contexts/{id}/status
+        DELETE /teaching-contexts/{id}
+
+    Consulta del docente autenticado:
+        GET /users/me/teaching-contexts
+
+    Reglas aprobadas:
+    - Todas las operaciones administrativas requieren activitytracking.admin.
+    - GET /users/me/teaching-contexts requiere activitytracking.teacher o
+      activitytracking.admin y obtiene teacher_id exclusivamente desde JWT sub.
+    - Los listados administrativos aceptan active, search, limit y offset siguiendo
+      el patrón existente de activity_definitions.
+    - GET /groups requiere course_id para evitar listados ambiguos.
+    - GET /teaching-contexts admite filtros teacher_id, academic_period_id,
+      course_id, group_id y active.
+    - La identidad de una asignación no se edita. Para cambiar docente, periodo o
+      grupo se crea otro teaching_context y se inactiva el anterior.
+    - DELETE elimina físicamente solo registros sin referencias. Si existen
+      dependencias responde HTTP 409; en ese caso se utiliza PATCH /status.
+
+17.2. Validaciones aprobadas
+    - Todo texto se valida después de trim y no puede quedar vacío.
+    - code admite letras, números, guion y guion bajo, con máximo de 100
+      caracteres.
+    - Los códigos se normalizan a mayúsculas antes de persistir. La restricción de
+      base de datos también debe impedir duplicados sin distinguir mayúsculas.
+    - name y label admiten máximo 255 caracteres.
+    - academic_period_types requiere code y name únicos dentro de su tabla.
+    - academic_periods requiere code único, label, tipo existente, start_date y
+      end_date; start_date debe ser anterior o igual a end_date.
+    - Para crear o actualizar un periodo, el tipo debe estar activo.
+    - courses requiere code único y name.
+    - groups requiere course_id existente y activo, code y name. code es único
+      dentro del curso mediante UNIQUE (course_id, code).
+    - teaching_contexts requiere teacher_id UUID, academic_period_id y group_id
+      existentes. Periodo, grupo y curso relacionado deben estar activos al crear
+      o reactivar la asignación.
+    - No se permite duplicar UNIQUE (teacher_id, academic_period_id, group_id).
+    - La edición de registros históricos no cambia referencias existentes. Los
+      cambios de identificador se realizan creando otra entidad o asignación.
+    - Errores de validación responden HTTP 400; recurso inexistente HTTP 404;
+      duplicados o referencias que impiden eliminar HTTP 409; falta de permiso
+      HTTP 403.
+
+17.3. Respuesta aprobada para seleccionar contexto
+    - GET /users/me/teaching-contexts devuelve únicamente contextos activos cuyo
+      periodo, grupo y curso estén activos y cuyo periodo incluya la fecha actual.
+    - Si existen periodos vigentes superpuestos, devuelve contextos de todos ellos.
+    - El listado puede ordenarse por course.name, group.code y period.start_date.
+    - No requiere paginación inicialmente porque representa las asignaciones
+      vigentes del docente autenticado.
+
+    Respuesta conceptual:
+
+        {
+          "contexts": [
+            {
+              "id": "UUID de teaching_context",
+              "period": {
+                "id": "UUID",
+                "code": "2026-A",
+                "label": "Periodo académico 2026-A",
+                "start_date": "2026-01-01",
+                "end_date": "2026-06-30"
+              },
+              "course": {
+                "id": "UUID",
+                "code": "PROG-I",
+                "name": "Programación I"
+              },
+              "group": {
+                "id": "UUID",
+                "code": "A",
+                "name": "Grupo A"
+              }
+            }
+          ]
+        }
+
+    - El frontend puede mostrar course.name + group.code.
+    - Si dos opciones generan la misma etiqueta, puede añadir period.label para
+      diferenciarlas sin realizar otra consulta.
+    - Al iniciar una sesión se enviará posteriormente el id de teaching_context;
+      este cambio pertenece al Sprint 6 y no se implementará durante Sprint 1.
+
+17.4. Identidad docente confirmada
+    - teacher_id mantiene la integración actual: UUID obtenido del claim sub para
+      operaciones del docente.
+    - En operaciones administrativas, admin podrá asignar el UUID de un docente a
+      teaching_contexts.
+    - No existe tabla local de docentes ni foreign key hacia AuthService.
+    - No se realizará una consulta síncrona a AuthService para validar el UUID.
+
+
+18. DECISIONES APROBADAS PARA EL SPRINT 2
+
+18.1. Alcance del modelo pedagógico
+    Decisión:
+    - La estructura será genérica y permitirá varios modelos pedagógicos desde el
+      inicio, aunque inicialmente solo se cargue ADDIE.
+    - pedagogical_models no tendrá lógica específica de ADDIE.
+    - Cada categoría pertenecerá exactamente a un modelo mediante model_id.
+    - Teacher podrá consultar modelos y categorías activos. Solamente admin podrá
+      crearlos, modificarlos, activarlos, inactivarlos o eliminarlos.
+
+18.2. Catálogo inicial ADDIE
+    Decisión:
+    - Crear el modelo con code = ADDIE y name = ADDIE.
+    - Crear las cinco categorías completas del modelo:
+        1. ANALYSIS       / Análisis
+        2. DESIGN         / Diseño
+        3. DEVELOPMENT    / Desarrollo
+        4. IMPLEMENTATION / Implementación
+        5. EVALUATION     / Evaluación
+    - Los codes serán técnicos y estables; los names serán visibles y editables.
+    - Los registros iniciales se agregarán como datos base en
+      docs/database/schema.sql.
+
+18.3. Restricciones
+    Decisión:
+    - pedagogical_models.code será único sin distinguir mayúsculas y minúsculas.
+    - activity_categories tendrá UNIQUE (model_id, code) sin distinguir
+      mayúsculas y minúsculas.
+    - sort_order será un entero mayor que cero y tendrá
+      UNIQUE (model_id, sort_order).
+    - code tendrá máximo 100 caracteres y se normalizará a mayúsculas.
+    - name tendrá máximo 255 caracteres.
+    - No se permitirá crear o reactivar una categoría si su modelo está inactivo.
+    - El model_id de una categoría no podrá modificarse. Para moverla se creará
+      otra categoría y se inactivará la anterior.
+
+18.4. Active, eliminación e historial
+    Decisión:
+    - Modelo y categoría usarán active, sin un status adicional.
+    - Inactivar un modelo impedirá usar todas sus categorías para operaciones
+      nuevas, pero no cambiará automáticamente activity_categories.active.
+    - Reactivar el modelo volverá a exponer únicamente sus categorías que también
+      estén activas.
+    - DELETE eliminará físicamente solo registros sin dependencias y responderá
+      HTTP 409 cuando existan categorías o asociaciones que conserven referencias.
+    - Los nombres podrán editarse. El tratamiento de nombres históricos en
+      reportes se decidirá en el Sprint 7.
+
+18.5. Operaciones HTTP
+    Decisión:
+
+    Modelos pedagógicos:
+        GET    /pedagogical-models
+        GET    /pedagogical-models/{id}
+        POST   /pedagogical-models
+        PUT    /pedagogical-models/{id}
+        PATCH  /pedagogical-models/{id}/status
+        DELETE /pedagogical-models/{id}
+
+    Categorías:
+        GET    /activity-categories?model_id=
+        GET    /activity-categories/{id}
+        POST   /activity-categories
+        PUT    /activity-categories/{id}
+        PATCH  /activity-categories/{id}/status
+        DELETE /activity-categories/{id}
+
+    Reglas aprobadas:
+    - GET permite teacher o admin; las mutaciones requieren admin.
+    - Para teacher, GET devuelve solo registros efectivos activos: categoría
+      activa dentro de un modelo activo.
+    - Para admin, los listados aceptan active, search, limit y offset.
+    - GET /activity-categories requiere model_id.
+    - El orden predeterminado de modelos será name ASC y el de categorías será
+      sort_order ASC, name ASC.
+
+18.6. Respuestas
+    Decisión:
+    - El modelo devuelve id, code, name y active.
+    - La categoría devuelve id, model_id, code, name, sort_order y active.
+    - No se anidan todas las categorías dentro de GET /pedagogical-models; se
+      consultan con GET /activity-categories?model_id= para mantener paginación y
+      filtros separados.
+
+18.7. Pruebas requeridas
+    - Validaciones y restricciones de unicidad.
+    - Orden de categorías.
+    - Permisos teacher/admin.
+    - Inactivación efectiva de modelo y categoría sin cascada destructiva.
+    - Eliminación de registros sin uso y HTTP 409 con dependencias.
+    - Consulta de las cinco categorías iniciales de ADDIE.
+
+18.8. Estado de decisiones
+    - ✅ Todas las decisiones funcionales de las secciones 18.1 a 18.7 fueron
+      aprobadas.
+
+
+19. DECISIONES POR VALIDAR PARA EL SPRINT 3
+
+19.1. Cardinalidad de la clasificación
+    Decisión:
+    - Cada actividad pertenecerá a un único modelo pedagógico y a una única
+      categoría dentro de ese modelo.
+    - Si se crea otro modelo pedagógico, se crearán activity_definitions propias
+      para sus actividades aunque conceptualmente tengan nombres similares.
+    - No se permitirán nuevas actividades sin categoría.
+
+19.2. Estructura de activity_catalog_entries
+    Decisión:
+    - Mantener los campos activity_id, model_id y category_id.
+    - model_id se conserva para expresar explícitamente el modelo y validar la
+      relación compuesta con category_id.
+    - La redundancia se controlará mediante una foreign key compuesta que garantice
+      que category_id pertenece al mismo model_id almacenado en la asociación.
+    - activity_categories deberá exponer una restricción UNIQUE (id, model_id) para
+      soportar la foreign key compuesta.
+    - La tabla tendrá:
+        id
+        activity_id
+        model_id
+        category_id
+        active
+        created_at
+        updated_at
+    - UNIQUE (activity_id) garantizará que cada actividad tenga una sola
+      clasificación total.
+
+19.3. Reclasificación
+    Decisión:
+    - No se implementará reclasificación mediante PUT.
+    - activity_id, model_id y category_id serán inmutables después de crear la
+      asociación.
+    - Se elimina PUT /activity-catalog-entries/{id} de la propuesta HTTP.
+
+    Aclaración sobre historial:
+    - Historial de reclasificaciones significaría conservar que una actividad
+      perteneció antes a una categoría y luego a otra, para que los reportes
+      históricos usen la categoría válida cuando se registró cada sesión.
+    - Como no se permitirá reclasificar, no se necesita implementar ese historial
+      durante este sprint.
+
+19.4. Active y dependencias
+    Decisión:
+    - Una asociación será efectiva solamente si están activos la asociación, la
+      actividad, la categoría y el modelo.
+    - Inactivar una asociación no inactiva activity_definitions ni la categoría.
+    - Inactivar una actividad, categoría o modelo no actualiza en cascada active de
+      activity_catalog_entries.
+    - Al reactivar una asociación se validará que actividad, categoría y modelo
+      estén activos.
+    - DELETE elimina físicamente una asociación. No elimina la actividad, categoría
+      ni modelo relacionados.
+
+19.5. Operaciones HTTP
+    Decisión:
+
+        GET    /activity-catalog-entries
+        GET    /activity-catalog-entries/{id}
+        POST   /activity-catalog-entries
+        PATCH  /activity-catalog-entries/{id}/status
+        DELETE /activity-catalog-entries/{id}
+
+    Reglas aprobadas:
+    - Las mutaciones requieren activitytracking.admin.
+    - GET permite teacher o admin.
+    - El listado admite activity_id, model_id, category_id, active, search, limit y
+      offset.
+    - Teacher recibe únicamente asociaciones efectivas activas.
+    - Admin puede consultar activas e inactivas.
+    - Orden predeterminado: activity.name ASC.
+
+19.6. Payloads y respuestas
+    Payload de creación:
+
+        {
+          "activity_id": "UUID",
+          "model_id": "UUID",
+          "category_id": "UUID"
+        }
+
+    Respuesta:
+
+        {
+          "id": "UUID",
+          "activity": {
+            "id": "UUID",
+            "code": "ACTIVITY-CODE",
+            "name": "Nombre de actividad"
+          },
+          "model": {
+            "id": "UUID",
+            "code": "ADDIE",
+            "name": "ADDIE"
+          },
+          "category": {
+            "id": "UUID",
+            "code": "ANALYSIS",
+            "name": "Análisis",
+            "sort_order": 1
+          },
+          "active": true
+        }
+
+19.7. Validaciones y errores
+    - Actividad, modelo y categoría deben existir y estar activos al crear.
+    - category_id debe pertenecer a model_id.
+    - activity_id no puede aparecer en más de una asociación.
+    - UUID o payload inválido responde HTTP 400.
+    - Recurso relacionado o asociación inexistente responde HTTP 404.
+    - Clasificación duplicada responde HTTP 409.
+    - Falta de permiso responde HTTP 403.
+
+19.8. Pruebas requeridas
+    - Asociación correcta de actividad, modelo y categoría.
+    - Rechazo de categoría perteneciente a otro modelo.
+    - Rechazo de una segunda clasificación para la misma actividad.
+    - Inmutabilidad de activity_id, model_id y category_id.
+    - Efectividad según active de todas las entidades relacionadas.
+    - Permisos teacher/admin y respuestas HTTP.
+
+19.9. Decisiones que requieren confirmación
+    - ✅ Una sola categoría y un solo modelo por actividad.
+    - ✅ Cada modelo tendrá sus propias activity_definitions.
+    - ✅ Mantener model_id con integridad mediante foreign key compuesta.
+    - ✅ No permitir reclasificación.
+    - ✅ No permitir nuevas actividades sin categoría.
+    - ✅ No implementar historial de reclasificación porque no existe esa
+      operación.
+    - ✅ Efectividad basada en active de todas las entidades relacionadas.
+    - ✅ Sin cascadas automáticas de active.
+    - ✅ Endpoints, filtros, payloads, respuestas y permisos aprobados, eliminando
+      PUT /activity-catalog-entries/{id}.
+
+19.10. Impactos de compatibilidad pendientes de resolver
+    - Actualmente POST /activity-definitions crea una actividad sin recibir modelo
+      ni categoría.
+    - Actualmente la aprobación de activity_suggestions puede crear una
+      activity_definition sin clasificación.
+    - Pueden existir filas actuales de activity_definitions sin una entrada en
+      activity_catalog_entries.
+    - Exigir categoría para toda actividad requiere definir una transición y
+      modifica contratos ya implementados. No se hará automáticamente.
+
+    Decisión para datos existentes:
+    - No existe información productiva que deba migrarse.
+    - Antes de aplicar la obligatoriedad se eliminarán de la base de desarrollo las
+      activity_definitions existentes y sus datos dependientes, verificando primero
+      las foreign keys de segmentos, sugerencias y cualquier otra referencia.
+    - Esta limpieza es una acción de preparación explícita y no forma parte de una
+      migración automática ni debe ejecutarse contra un ambiente con información
+      productiva.
+    - No se creará una categoría "Sin clasificar" ni se mantendrá compatibilidad
+      para actividades heredadas sin categoría.
+
+    Decisión para crear actividades nuevas:
+    - POST /activity-definitions recibirá category_id obligatorio.
+    - El backend obtendrá model_id desde activity_categories y no confiará en un
+      model_id redundante enviado por el cliente.
+    - activity_definition y activity_catalog_entry se crearán dentro de una sola
+      transacción.
+    - La actividad nunca será visible ni persistirá si falla su clasificación.
+
+    Decisión para sugerencias:
+    - PATCH /activity-suggestions/{id}/review actualmente permite aprobar y crear
+      una actividad usando code, name y description.
+    - POST /activity-suggestions recibirá category_id obligatorio para registrar la
+      categoría donde el docente propone la actividad.
+    - El modelo se obtendrá desde la categoría y no se enviará por separado.
+    - La sugerencia almacenará category_id mediante foreign key a
+      activity_categories.
+    - Al aprobar, admin creará la actividad dentro de la categoría solicitada por
+      el docente. PATCH /activity-suggestions/{id}/review no requerirá category_id.
+    - La creación de activity_definition, activity_catalog_entry y actualización
+      de activity_suggestions deberá ejecutarse dentro de una sola transacción.
+    - Solo se podrán crear sugerencias para categorías y modelos activos.
+    - Si la categoría o modelo se inactivan antes de la revisión, la aprobación
+      responderá HTTP 409 y no creará datos parciales.
+    - Las respuestas de sugerencias incluirán la categoría y el modelo asociados.
+
+19.11. Estado de decisiones
+    - ✅ Las decisiones funcionales del Sprint 3 están cerradas.
+    - La eliminación de datos existentes se ejecutará únicamente al comenzar el
+      incremento correspondiente, después de inspeccionar dependencias reales.
+
+
+20. DECISIONES POR VALIDAR PARA EL SPRINT 4
+
+20.1. Alcance de la disponibilidad
+    Debe definirse qué significa que una actividad esté disponible para un
+    contexto académico.
+
+    Opción A - catálogo global:
+    - Toda actividad activa y correctamente clasificada está disponible para todos
+      los teaching_contexts activos.
+    - No se necesita activity_availability durante este sprint.
+    - El contexto sirve para asociar la sesión y para reportes, pero no restringe
+      el catálogo.
+
+    Opción B - disponibilidad por periodo y grupo:
+    - Admin asigna actividades a la combinación academic_period_id + group_id.
+    - La asignación se comparte entre todos los docentes que tengan un
+      teaching_context para ese periodo y grupo.
+    - activity_availability almacena activity_id, academic_period_id y group_id.
+    - course_id se obtiene desde groups.course_id y no se duplica.
+
+    Opción C - disponibilidad por teaching_context:
+    - Admin asigna actividades directamente a teaching_context_id.
+    - Dos docentes del mismo periodo y grupo pueden recibir catálogos diferentes.
+    - Es la opción más flexible, pero duplica asignaciones cuando varios docentes
+      comparten grupo y periodo.
+
+    Recomendación inicial:
+    - Usar la opción B si el catálogo realmente cambia por curso/grupo/periodo.
+    - Usar la opción A si inicialmente todos los docentes pueden utilizar todas las
+      actividades. La opción C solo se justifica si se requieren diferencias por
+      docente.
+
+    Decisión:
+    - Se adopta la opción B: disponibilidad compartida por academic_period_id y
+      group_id.
+    - activity_availability no almacenará course_id ni teacher_id.
+    - La tabla tendrá id, activity_id, academic_period_id, group_id, active,
+      created_at y updated_at.
+    - UNIQUE (activity_id, academic_period_id, group_id) impedirá duplicados.
+
+20.2. Comportamiento cuando no existen asignaciones
+    Alternativas:
+    - Inclusiva: ausencia de activity_availability significa que todas las
+      actividades activas están disponibles.
+    - Restrictiva: ausencia de activity_availability significa que ninguna
+      actividad está disponible.
+
+    Recomendación:
+    - Si se selecciona la opción B o C, usar comportamiento restrictivo. Esto evita
+      que una actividad aparezca en un contexto sin haber sido asignada.
+    - La opción inclusiva equivale funcionalmente al catálogo global y vuelve
+      ambiguo el significado de las asignaciones parciales.
+
+    Decisión:
+    - Se adopta comportamiento restrictivo. Sin activity_availability efectiva no
+      se devuelve la actividad para ese contexto.
+
+20.3. Administración
+    Decisión:
+    - Solo admin crea, activa, inactiva o elimina disponibilidades.
+    - Teacher consulta las actividades disponibles para sus propios contextos.
+    - No habrá disponibilidad específica por teacher_id salvo que se seleccione la
+      opción C mediante teaching_context_id.
+    - Una disponibilidad será efectiva únicamente si actividad, modelo, categoría,
+      periodo, grupo y curso están activos.
+
+20.4. Consulta del docente
+    Decisión:
+    - Extender el endpoint existente y evitar crear el recurso duplicado
+      /activities:
+
+        GET /activity-definitions?teaching_context_id=&category_id=&search=&limit=&offset=
+
+    - teacher_id se obtiene desde JWT sub.
+    - El backend valida que teaching_context_id pertenezca al docente autenticado.
+    - Admin puede consultar cualquier contexto.
+    - teaching_context_id será obligatorio para la consulta contextual; la consulta
+      administrativa actual sin contexto conservará su comportamiento.
+    - category_id será opcional. Sin él se devuelven todas las categorías.
+    - El modelo se obtiene desde la categoría y la asociación del catálogo.
+    - Orden predeterminado: category.sort_order ASC, activity.name ASC.
+
+20.5. Respuesta aprobada
+    - Mantener los campos actuales de ActivityDefinitionDto para compatibilidad y
+      agregar clasificación en la consulta contextual:
+
+        {
+          "items": [
+            {
+              "id": "UUID",
+              "code": "ACTIVITY-CODE",
+              "name": "Nombre",
+              "description": "Descripción",
+              "active": true,
+              "model": {
+                "id": "UUID",
+                "code": "ADDIE",
+                "name": "ADDIE"
+              },
+              "category": {
+                "id": "UUID",
+                "code": "DESIGN",
+                "name": "Diseño",
+                "sort_order": 2
+              }
+            }
+          ],
+          "limit": 20,
+          "offset": 0
+        }
+
+    - Debe verificarse el DTO real antes de definir si la respuesta existente ya
+      incluye total u otros metadatos. No se cambiará la forma actual sin revisar
+      compatibilidad.
+
+20.6. Disponibilidad y sugerencias
+    Decisión:
+    - POST /activity-suggestions recibirá teaching_context_id además de category_id.
+    - El backend validará que el contexto pertenece al teacher identificado por JWT
+      sub y que sus entidades relacionadas están activas y vigentes.
+    - Al aprobar la sugerencia, el backend obtendrá academic_period_id y group_id
+      desde teaching_contexts y creará activity_availability para ese contexto
+      académico compartido.
+    - La transacción de aprobación incluirá activity_definition,
+      activity_catalog_entry, activity_availability y activity_suggestions.
+    - La actividad no quedará disponible automáticamente para otros periodos o
+      grupos.
+
+20.7. Decisiones necesarias
+    - ✅ Disponibilidad por academic_period_id + group_id.
+    - ✅ Comportamiento restrictivo.
+    - ✅ Solo admin gestiona disponibilidades.
+    - ✅ GET /activity-definitions se extiende con teaching_context_id y
+      category_id.
+    - ✅ Una sugerencia aprobada se asigna al periodo/grupo del contexto donde se
+      originó.
+
+20.8. Operaciones administrativas de disponibilidad
+    Decisión:
+
+        GET    /activity-availabilities
+        GET    /activity-availabilities/{id}
+        POST   /activity-availabilities
+        PATCH  /activity-availabilities/{id}/status
+        DELETE /activity-availabilities/{id}
+
+    - No se permite PUT porque activity_id, academic_period_id y group_id forman la
+      identidad funcional de la disponibilidad.
+    - Para cambiar la asignación se crea otra y se inactiva o elimina la anterior.
+    - El listado admite activity_id, academic_period_id, course_id, group_id,
+      active, limit y offset.
+    - Crear o reactivar requiere que actividad, clasificación, modelo, categoría,
+      periodo, grupo y curso estén activos.
+    - DELETE elimina únicamente la asociación de disponibilidad.
+
+20.9. Estado de decisiones
+    - ✅ Las decisiones funcionales del Sprint 4 están cerradas.
+
+
+21. DECISIONES APROBADAS PARA EL SPRINT 6
+
+21.1. Asociación entre sesión y contexto
+    Decisión:
+    - activity_sessions agregará teaching_context_id NOT NULL mediante ALTER TABLE.
+    - teaching_context_id será foreign key a teaching_contexts.id.
+    - ActivitySession almacenará teaching_context_id como parte inmutable del
+      agregado.
+    - Una sesión pertenecerá exactamente a un contexto académico.
+    - Periodo, curso, grupo y docente se resolverán desde teaching_contexts y sus
+      relaciones; no se duplicarán en activity_sessions.
+
+    Impacto:
+    - Como no existen datos productivos y se acordó limpiar los datos actuales, no
+      se necesita mantener sesiones sin contexto.
+    - El contrato HTTP existente cambiará y todos los tests y clientes deberán
+      enviar teaching_context_id al crear sesiones nuevas.
+
+21.2. Evento que fija el contexto
+    Decisión:
+    - SessionStarted agregará teaching_context_id obligatorio junto a capture_mode.
+    - Los eventos posteriores no repetirán teaching_context_id.
+    - El contexto se persistirá también en payload_json de SessionStarted como dato
+      histórico del evento recibido.
+    - El contexto no podrá cambiar mediante SessionEdited ni otro evento existente.
+    - El flujo actual solo crea una sesión nueva mediante SessionStarted, incluso
+      para capture_mode = RETROSPECTIVE. Por tanto no es necesario agregar contexto
+      a SessionEdited.
+
+21.3. Validación de pertenencia
+    Decisión:
+    - Al crear la sesión, teaching_context.teacher_id debe coincidir con JWT sub.
+    - El periodo, grupo y curso relacionados deben existir.
+    - occurred_at de SessionStarted debe estar dentro de start_date y end_date del
+      periodo, inclusive.
+    - El servidor no confiará en teacher_id, course_id, group_id ni period_id
+      enviados por el cliente; solo recibirá teaching_context_id.
+    - Una sesión existente conservará la validación actual de propiedad por
+      teacher_id.
+
+21.4. Offline-first e inactivaciones
+    Problema:
+    - Un evento puede generarse cuando el contexto está activo y sincronizarse
+      después de que admin inactive periodo, grupo, curso o teaching_context.
+    - Validar únicamente el estado actual podría rechazar trabajo válido realizado
+      offline.
+
+    Decisión:
+    - Para crear una sesión sincronizada, se exige que teaching_context exista,
+      pertenezca al docente y que occurred_at esté dentro del periodo.
+    - No se exige que contexto, periodo, grupo o curso continúen activos al momento
+      de sincronizar. active controla nuevas selecciones en el catálogo, no invalida
+      eventos ya generados.
+    - Esta regla prioriza no perder eventos offline, aunque el backend no puede
+      comprobar retrospectivamente si active era true en occurred_at porque no se
+      conserva historial de activaciones.
+
+21.5. Validación de actividad disponible
+    Alternativas:
+    A. Validar al procesar ActivityStarted y ActivityEdited que exista una
+       activity_availability efectiva y actualmente activa.
+    B. Validar solo que la actividad exista y pertenezca al catálogo; confiar en que
+       el cliente la obtuvo mediante la consulta contextual.
+    C. Validar que exista la fila activity_availability para periodo/grupo, aunque
+       actualmente esté inactiva, evitando rechazar eventos offline tardíos.
+
+    Decisión:
+    - Se adopta la opción C. Garantiza que la actividad fue asignada al contexto y permite
+      sincronización después de una inactivación.
+    - Exigir además que activity_definition, clasificación, categoría y modelo
+      existan, pero no que continúen activos al sincronizar eventos históricos.
+
+21.6. Persistencia y transacción
+    Decisión:
+    - La validación del contexto y disponibilidad ocurrirá dentro del flujo
+      transaccional actual de PersistenceService.
+    - La misma transacción continuará cubriendo sesión, segmentos y eventos.
+    - No se modificará la semántica fail-all ya implementada.
+    - event_id continuará proporcionando idempotencia.
+    - La infraestructura PostgreSQL resolverá las consultas; Domain y Application
+      no conocerán SQLx.
+
+21.7. Consultas de sesiones
+    Decisión:
+    - Los resúmenes y detalles de sesión agregarán teaching_context_id.
+    - El detalle incluirá period, course y group para evitar consultas adicionales
+      del frontend.
+    - Los endpoints existentes conservarán sus rutas:
+        GET /activity-sessions
+        GET /activity-sessions/active
+        GET /activity-sessions/{session_id}
+    - El historial admitirá filtros opcionales academic_period_id, course_id,
+      group_id y teaching_context_id.
+    - Los filtros y campos nuevos serán aditivos, pero teaching_context_id en
+      SessionStarted será un cambio obligatorio del contrato de escritura.
+
+21.8. Eliminación e integridad
+    Decisión:
+    - Un teaching_context referenciado por activity_sessions no podrá eliminarse;
+      deberá inactivarse.
+    - Periodos, grupos y cursos con sesiones relacionadas indirectamente tampoco
+      podrán eliminarse.
+    - Las foreign keys no usarán ON DELETE CASCADE hacia sesiones.
+    - Las sesiones históricas continuarán visibles aunque contexto o catálogos
+      relacionados estén inactivos.
+
+21.9. Pruebas requeridas
+    - SessionStarted con contexto válido y perteneciente al docente.
+    - Rechazo de contexto perteneciente a otro docente.
+    - Rechazo de occurred_at fuera del periodo.
+    - Aceptación offline cuando el contexto se inactiva después de generar el
+      evento.
+    - Rechazo de actividad nunca disponible para el periodo/grupo.
+    - Aceptación de evento tardío si la disponibilidad existe pero fue inactivada.
+    - Persistencia y rehidratación de teaching_context_id.
+    - Rollback total ante errores de contexto o disponibilidad.
+    - Idempotencia al reenviar el batch.
+    - Resúmenes, detalle y filtros con contexto académico.
+
+21.10. Decisiones necesarias
+    - ✅ teaching_context_id obligatorio y NOT NULL.
+    - ✅ Solo SessionStarted recibe teaching_context_id.
+    - ✅ Contexto inmutable durante toda la sesión.
+    - ✅ occurred_at debe estar dentro del periodo.
+    - ✅ Se aceptan eventos offline aunque las entidades estén actualmente
+      inactivas, bajo las reglas de 21.4.
+    - ✅ Se adopta la validación de disponibilidad C.
+    - ✅ Se agregan campos y filtros académicos a las consultas de sesiones.
+
+21.11. Estado de decisiones
+    - ✅ Las decisiones funcionales del Sprint 6 están cerradas.
+
+
+22. DECISIONES APROBADAS PARA EL SPRINT 7
+
+22.1. Fuente de cálculo del esfuerzo
+    Decisión:
+    - Los reportes se calcularán desde activity_segments cerrados, usando la
+      diferencia entre ended_at y started_at.
+    - No se sumará activity_sessions.total_duration_seconds junto con segmentos
+      porque duplicaría el esfuerzo.
+    - Los segmentos abiertos no se incluirán hasta tener ended_at.
+    - Se excluirán sesiones Cancelled.
+    - Se incluirán segmentos cerrados de sesiones Started, Paused y Completed. Esto
+      permite reflejar trabajo ya consolidado aunque una sesión siga abierta.
+
+22.2. Rangos temporales
+    Decisión:
+    - Los endpoints recibirán from y to como DateTime RFC 3339, no fechas locales
+      ambiguas.
+    - from será inclusivo y to exclusivo: [from, to).
+    - Si un segmento cruza los límites solicitados, solo se contabilizará la parte
+      contenida dentro del rango mediante recorte temporal.
+    - Todos los cálculos internos usarán UTC.
+    - La conversión desde días, semanas o meses locales a instantes UTC corresponde
+      al frontend. Si posteriormente se requiere agrupación diaria en backend se
+      agregará un parámetro de zona horaria explícito.
+    - from debe ser anterior a to.
+
+22.3. Dimensiones y filtros
+    Decisión:
+    - Dimensiones de agrupación iniciales:
+        academic_period
+        course
+        group
+        pedagogical_model
+        activity_category
+        activity_definition
+        teacher, solo para admin
+    - Filtros opcionales:
+        academic_period_id
+        course_id
+        group_id
+        pedagogical_model_id
+        category_id
+        activity_definition_id
+        teaching_context_id
+        teacher_id, solo para admin
+    - Los filtros combinados usarán semántica AND.
+    - Los identificadores se obtendrán de las relaciones almacenadas; el cliente no
+      enviará nombres como filtros.
+
+22.4. Métricas iniciales
+    Decisión:
+    - total_duration_seconds: suma recortada de segmentos cerrados.
+    - segment_count: cantidad de segmentos que aportaron tiempo.
+    - session_count: cantidad distinta de sesiones que aportaron tiempo.
+    - activity_count: cantidad distinta de actividades, cuando aplique.
+    - No se agregarán promedios, porcentajes, comparaciones, estimaciones ni metas
+      hasta que exista un requerimiento concreto.
+
+22.5. Contrato HTTP
+    Alternativa A - un endpoint parametrizable:
+
+        GET /reports/effort?group_by=&from=&to=&...
+
+    - group_by acepta exactamente una dimensión inicial.
+    - Reduce duplicación de DTOs, handlers y consultas.
+
+    Alternativa B - endpoints separados:
+
+        GET /reports/effort/by-period
+        GET /reports/effort/by-course
+        GET /reports/effort/by-group
+        GET /reports/effort/by-category
+        GET /reports/effort/by-activity
+
+    - Hace cada contrato explícito, pero multiplica rutas y código similar.
+
+    Decisión:
+    - Se adopta la alternativa A con group_by validado como conjunto cerrado en
+      Application. No construir nombres de columnas SQL directamente desde el
+      valor recibido.
+
+22.6. Respuesta aprobada
+
+        {
+          "group_by": "activity_category",
+          "from": "2026-01-01T00:00:00Z",
+          "to": "2026-07-01T00:00:00Z",
+          "items": [
+            {
+              "key": "UUID",
+              "code": "DESIGN",
+              "label": "Diseño",
+              "total_duration_seconds": 7200,
+              "segment_count": 4,
+              "session_count": 3,
+              "activity_count": 2
+            }
+          ],
+          "totals": {
+            "total_duration_seconds": 7200,
+            "segment_count": 4,
+            "session_count": 3,
+            "activity_count": 2
+          }
+        }
+
+    - key será el UUID de la dimensión agrupada.
+    - code y label serán los valores actuales del catálogo.
+    - Orden predeterminado: total_duration_seconds DESC y label ASC como desempate.
+    - No se propone paginación inicialmente porque las dimensiones son catálogos
+      acotados. Se agregará si las mediciones reales lo requieren.
+
+22.7. Nombres e historial
+    Decisión:
+    - Como la clasificación de una actividad es inmutable, los reportes históricos
+      usarán la misma categoría y modelo asociados a la actividad.
+    - Los nombres y códigos mostrados serán los valores actuales de los catálogos.
+    - No se almacenarán snapshots de nombres en activity_sessions o segmentos.
+    - Renombrar una entidad actualizará la etiqueta visible de reportes históricos,
+      pero no cambiará sus UUID ni la agrupación.
+
+22.8. Autorización
+    Decisión:
+    - Teacher solo consulta esfuerzo de sesiones cuyo teacher_id coincide con JWT
+      sub. No puede enviar teacher_id para ampliar el alcance.
+    - Admin puede consultar todos los docentes y usar teacher_id como filtro.
+    - Teacher y admin pueden usar los demás filtros dentro de su alcance.
+    - Un teacher que envíe teacher_id explícito recibirá HTTP 400 para evitar un
+      parámetro que no tiene efecto o pueda producir confusión.
+
+22.9. Validaciones y errores
+    - group_by desconocido, UUID inválido, rango inválido o filtros incompatibles:
+      HTTP 400.
+    - Falta de autenticación: HTTP 401.
+    - Falta de permiso: HTTP 403.
+    - El reporte sin resultados responde HTTP 200 con items vacío y totales en cero.
+    - Errores internos de persistencia responden HTTP 500 sin exponer SQL.
+
+22.10. Pruebas requeridas
+    - Suma por cada dimensión.
+    - Recorte de segmentos que cruzan from o to.
+    - Exclusión de segmentos abiertos y sesiones canceladas.
+    - Inclusión de segmentos cerrados de sesiones activas o pausadas.
+    - Combinación de filtros con AND.
+    - Aislamiento de datos entre docentes.
+    - Acceso global y filtro por teacher_id para admin.
+    - Catálogos inactivos conservados en reportes históricos.
+    - Respuesta vacía y validaciones HTTP.
+
+22.11. Decisiones necesarias
+    - ✅ Esfuerzo calculado desde segmentos cerrados.
+    - ✅ Inclusión de segmentos cerrados de sesiones aún no completadas.
+    - ✅ Exclusión de sesiones Cancelled.
+    - ✅ Rangos RFC 3339 [from, to) y recorte de segmentos.
+    - ✅ Dimensiones, filtros y métricas iniciales aprobados.
+    - ✅ Endpoint parametrizable mediante group_by.
+    - ✅ Uso de nombres actuales sin snapshots históricos.
+    - ✅ Autorización teacher/admin aprobada.
+    - ✅ Sin paginación inicialmente.
+
+22.12. Estado de decisiones
+    - ✅ Las decisiones funcionales del Sprint 7 están cerradas.
+
+
+23. DECISIONES APROBADAS PARA EL SPRINT 8
+
+23.1. Alcance de extensibilidad ya cubierto
+    Decisión:
+    - Nuevos tipos de periodo se agregan mediante academic_period_types sin cambiar
+      código ni esquema.
+    - Nuevos modelos pedagógicos y categorías se agregan como datos administrados.
+    - Varios docentes pueden compartir periodo y grupo mediante teaching_contexts
+      distintos.
+    - No se agregará multi-tenancy ni una entidad institution porque no existe ese
+      requerimiento en el alcance actual.
+    - No se generalizará la arquitectura ni los repositorios anticipando otros
+      motores de base de datos.
+
+23.2. Índices mínimos durante los sprints funcionales
+    Decisión:
+    - Los índices necesarios para foreign keys, unicidad y consultas principales
+      se crearán junto con cada tabla, no se aplazarán al Sprint 8.
+    - Índices iniciales previstos:
+        academic_period_types: unicidad case-insensitive de code
+        academic_periods: type_id, active, start_date, end_date y code único
+        courses: code único case-insensitive y active
+        groups: course_id, active y unicidad case-insensitive por course/code
+        teaching_contexts: teacher_id, academic_period_id, group_id, active y
+                           unicidad teacher/period/group
+        pedagogical_models: code único case-insensitive y active
+        activity_categories: model_id, active, sort_order y unicidades acordadas
+        activity_catalog_entries: activity_id único, model_id, category_id, active
+        activity_availability: period_id, group_id, activity_id, active y unicidad
+                               activity/period/group
+        activity_sessions: teaching_context_id
+    - La forma exacta de índices compuestos se verificará contra las consultas SQL
+      implementadas para evitar duplicados innecesarios.
+
+23.3. Optimización basada en evidencia
+    Decisión:
+    - Sprint 8 comenzará después de implementar y medir consultas reales.
+    - Se utilizará EXPLAIN (ANALYZE, BUFFERS) en una base de prueba con volumen
+      representativo.
+    - Solo se agregarán o modificarán índices cuando el plan de ejecución muestre
+      una necesidad concreta.
+    - No se introducirán inicialmente cachés, materialized views, particionamiento,
+      réplicas de lectura ni motores analíticos externos.
+    - Cualquiera de esas técnicas requerirá mediciones y una decisión separada.
+
+23.4. Paginación y límites
+    Decisión:
+    - Los listados administrativos conservarán limit=20 por defecto, máximo 100 y
+      offset=0, siguiendo el patrón existente.
+    - Las consultas del docente sobre contextos vigentes no tendrán paginación
+      inicialmente por ser un conjunto reducido.
+    - Los reportes no tendrán paginación inicialmente según Sprint 7.
+    - Si mediciones muestran cardinalidades mayores, se evaluará paginación por
+      cursor en un cambio posterior sin reemplazar automáticamente limit/offset.
+
+23.5. Pruebas de carga y criterios medibles
+    Decisión:
+    - Definir antes de ejecutar el sprint un volumen representativo de docentes,
+      sesiones, segmentos, eventos, contextos y actividades.
+    - Medir por separado:
+        POST /activity-events/batch
+        GET /users/me/teaching-contexts
+        GET /activity-definitions con contexto
+        GET /activity-sessions
+        GET /reports/effort
+    - Registrar tamaño del dataset, concurrencia, latencia p50/p95/p99, errores y
+      consumo de conexiones.
+    - No fijar todavía un objetivo numérico de latencia sin conocer ambiente de
+      despliegue, recursos de Cloud Run y volumen esperado.
+
+23.6. Crecimiento de activity_events
+    Decisión:
+    - activity_events continuará siendo el historial autoritativo e idempotente.
+    - No se eliminarán ni archivarán eventos durante este sprint sin una política
+      explícita de retención.
+    - El particionamiento se evaluará solo si el tamaño y los planes de consulta lo
+      justifican.
+    - La clave primaria event_id y la unicidad device_id/sequence_number se
+      conservarán.
+
+23.7. Compatibilidad y despliegue
+    Decisión:
+    - Las optimizaciones no cambiarán contratos HTTP ni semántica del dominio.
+    - Los cambios de índice se documentarán en docs/database/schema.sql.
+    - Cualquier cambio que requiera bloquear tablas, reconstruir índices o alterar
+      datos se planificará separadamente antes de ejecutarse en producción.
+    - cargo fmt, cargo check --tests y cargo test -- --test-threads=1 continuarán
+      siendo validaciones obligatorias, además de las mediciones de rendimiento.
+
+23.8. Decisiones necesarias
+    - ✅ No se agrega multi-tenancy/institution en esta versión.
+    - ✅ Los índices mínimos se crean con cada sprint funcional.
+    - ✅ Las optimizaciones se realizarán después de medir consultas reales.
+    - ✅ No se agregan inicialmente caché, materialized views, particionamiento ni
+      infraestructura analítica externa.
+    - ✅ Se conservan las reglas actuales de paginación.
+    - ✅ No se eliminarán activity_events; la política de retención queda pendiente.
+    - El volumen esperado y los recursos de Cloud Run/PostgreSQL se definirán antes
+      de ejecutar Sprint 8. Esto no bloquea los sprints funcionales.
+
+23.9. Estado de decisiones
+    - ✅ Las decisiones funcionales del Sprint 8 están cerradas.
+
+
+24. ESTADO CONSOLIDADO DE DEFINICIÓN
+
+    Sprint 1 - EN DEFINICIÓN TÉCNICA
+        - Decisiones funcionales aprobadas.
+        - Pendiente diseño relacional definitivo y división incremental.
+
+    Sprint 2 - DEFINICIÓN FUNCIONAL COMPLETADA
+        - Modelo pedagógico genérico y catálogo inicial ADDIE aprobados.
+
+    Sprint 3 - DEFINICIÓN FUNCIONAL COMPLETADA
+        - Clasificación obligatoria y única por actividad aprobada.
+
+    Sprint 4 - DEFINICIÓN FUNCIONAL COMPLETADA
+        - Disponibilidad restrictiva por periodo/grupo aprobada.
+
+    Sprint 5 - FUERA DEL ALCANCE DE ESTE REPOSITORIO
+        - La UX será implementada en el frontend.
+
+    Sprint 6 - DEFINICIÓN FUNCIONAL COMPLETADA
+        - Asociación obligatoria e inmutable entre sesión y contexto aprobada.
+
+    Sprint 7 - DEFINICIÓN FUNCIONAL COMPLETADA
+        - Reportes, métricas, filtros y autorización aprobados.
+
+    Sprint 8 - DEFINICIÓN FUNCIONAL COMPLETADA
+        - Ejecución condicionada a mediciones y volumen representativo.
+
+24.1. Siguiente paso
+    - Diseñar el DDL definitivo del Sprint 1 sin modificar todavía el esquema.
+    - Dividir Sprint 1 en incrementos pequeños por recurso.
+    - Para cada incremento definir archivos afectados, contratos, endpoints y
+      pruebas antes de implementar.
+    - Comenzar por academic_period_types, continuar con academic_periods, courses,
+      groups y finalizar con teaching_contexts.
