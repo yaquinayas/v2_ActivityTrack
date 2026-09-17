@@ -36,7 +36,10 @@ async fn main() {
         .await
         .expect("Could not bind the HTTP server");
 
-    let public_pem = std::fs::read("keys/public.pem").expect("Failed to read public key");
+    let public_pem_path =
+        std::env::var("JWT_PUBLIC_PEM_PATH").unwrap_or_else(|_| "./keys/public.pem".to_string());
+    let public_pem = std::fs::read(&public_pem_path)
+        .unwrap_or_else(|error| panic!("Failed to read public key at {public_pem_path}: {error}"));
     let token_validator: Arc<dyn TokenValidator> =
         Arc::new(JwtRs256Validator::from_pem(&public_pem).expect("Failed to parse public key"));
     let app = create_router(AppState::new(

@@ -20,6 +20,7 @@ COPY --from=builder /app/target/release/v2ActivityTrackingService /usr/local/bin
 COPY keys/public.pem ./keys/public.pem
 
 ENV PORT=8082
+ENV JWT_PUBLIC_PEM_PATH=./keys/public.pem
 
 EXPOSE 8082
 
