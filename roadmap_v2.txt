@@ -1865,8 +1865,9 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
     Sprint 5 - FUERA DEL ALCANCE DE ESTE REPOSITORIO
         - La UX será implementada en el frontend.
 
-    Sprint 6 - DEFINICIÓN FUNCIONAL COMPLETADA
-        - Asociación obligatoria e inmutable entre sesión y contexto aprobada.
+    Sprint 6 - COMPLETADO
+        - Asociación obligatoria e inmutable entre sesión y contexto implementada
+          y validada.
 
     Sprint 7 - DEFINICIÓN FUNCIONAL COMPLETADA
         - Reportes, métricas, filtros y autorización aprobados.
@@ -1875,8 +1876,8 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - Ejecución condicionada a mediciones y volumen representativo.
 
 24.1. Siguiente paso
-    - Implementar el incremento 1 del Sprint 6: teaching_context_id en evento,
-      agregado, persistencia y esquema de sesiones.
+    - Implementar el incremento 1 del Sprint 7: contratos de Application para
+      reportes de esfuerzo.
     - Mantener el flujo de cambio incremental, cargo check y suite completa.
 
 24.2. Avance técnico del Sprint 1
@@ -2160,3 +2161,68 @@ Esto ofrece una solución escalable, clara y consistente con la arquitectura act
         - ✅ git diff --check.
 
     ✅ Sprint 6 completado.
+
+24.7. Plan de implementación del Sprint 7
+
+    Estado: PLANIFICADO; implementación no iniciada.
+
+    ⬜ Incremento 1 - contratos y validaciones de Application
+        - ⬜ Definir EffortReportGroupBy como conjunto cerrado con las dimensiones:
+          academic_period, course, group, pedagogical_model, activity_category,
+          activity_definition y teacher.
+        - ⬜ Definir EffortReportQuery con from, to y los filtros aprobados en 22.3.
+        - ⬜ Definir los modelos de respuesta para items, métricas y totales.
+        - ⬜ Definir el contrato EffortReportRepository en Application sin SQLx.
+        - ⬜ Implementar validaciones de rango [from, to) y combinaciones de filtros.
+        - ⬜ Implementar las reglas de alcance para teacher y admin sin duplicar la
+          autorización HTTP dentro del repositorio.
+        - ⬜ Probar dimensiones válidas, rango inválido y restricciones de
+          teacher_id.
+        - ⬜ Ejecutar cargo check --tests y la suite completa.
+
+    ⬜ Incremento 2 - consulta PostgreSQL y cálculo de métricas
+        - ⬜ Implementar el repositorio SQLx usando activity_segments cerrados como
+          única fuente de duración.
+        - ⬜ Aplicar el recorte temporal de cada segmento al intervalo [from, to).
+        - ⬜ Excluir sesiones Cancelled y segmentos abiertos.
+        - ⬜ Incluir segmentos cerrados de sesiones Started, Paused y Completed.
+        - ⬜ Aplicar filtros combinados con semántica AND.
+        - ⬜ Agrupar mediante variantes SQL explícitas; no interpolar group_by como
+          nombre de columna recibido desde HTTP.
+        - ⬜ Calcular total_duration_seconds, segment_count, session_count y
+          activity_count.
+        - ⬜ Ordenar por total_duration_seconds DESC y label ASC.
+        - ⬜ Conservar resultados históricos de catálogos actualmente inactivos.
+        - ⬜ Probar cada dimensión, recorte temporal, exclusiones, inclusión de
+          sesiones abiertas y combinación de filtros.
+        - ⬜ Ejecutar cargo check --tests y la suite completa.
+
+    ⬜ Incremento 3 - interfaz HTTP y autorización
+        - ⬜ Implementar DTOs de query y respuesta para GET /reports/effort.
+        - ⬜ Registrar la ruta y conectar el handler con el caso de uso o contrato
+          de Application definido en el incremento 1.
+        - ⬜ Restringir al docente autenticado a sus propias sesiones.
+        - ⬜ Permitir al admin consultar todos los docentes y filtrar por teacher_id.
+        - ⬜ Rechazar con HTTP 400 el teacher_id enviado por un docente.
+        - ⬜ Mapear autenticación, autorización, parámetros inválidos y errores de
+          persistencia a HTTP 401, 403, 400 y 500 respectivamente.
+        - ⬜ Responder HTTP 200 con items vacío y totales en cero cuando no existan
+          resultados.
+        - ⬜ Probar contrato JSON, autorización teacher/admin, aislamiento entre
+          docentes, validaciones y respuesta vacía.
+        - ⬜ Ejecutar cargo check --tests y la suite completa.
+
+    ⬜ Incremento 4 - validación conjunta y cierre del Sprint 7
+        - ⬜ Validar desde HTTP hasta PostgreSQL todas las dimensiones aprobadas.
+        - ⬜ Verificar métricas y totales con datos controlados.
+        - ⬜ Verificar límites temporales inclusivo/exclusivo y segmentos recortados.
+        - ⬜ Verificar filtros académicos combinados y alcance por rol.
+        - ⬜ Confirmar que no se introdujeron promedios, porcentajes, metas,
+          estimaciones ni paginación.
+        - ⬜ Ejecutar cargo check --tests.
+        - ⬜ Ejecutar cargo test -- --test-threads=1.
+        - ⬜ Ejecutar git diff --check.
+        - ⬜ Actualizar el estado general del Sprint 7 a COMPLETADO únicamente si
+          todos los criterios anteriores están aprobados.
+
+    ⬜ Sprint 7 pendiente de implementación.
