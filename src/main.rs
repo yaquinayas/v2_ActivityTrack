@@ -24,7 +24,11 @@ async fn main() {
         .unwrap_or_else(|_| "3306fb9e-0ec3-4acd-9ca1-b21a8ed388ff".to_string());
     let server_address = match std::env::var("PORT") {
         Ok(port) => format!("0.0.0.0:{port}"),
-        Err(_) => std::env::var("SERVER_ADDRESS").unwrap_or_else(|_| "127.0.0.1:3000".to_string()),
+        Err(_) => {
+            let host = std::env::var("APP_HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
+            let port = std::env::var("APP_PORT").unwrap_or_else(|_| "8080".to_string());
+            format!("{host}:{port}")
+        }
     };
 
     let pool = PgPoolOptions::new()
