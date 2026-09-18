@@ -17,11 +17,11 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=builder /app/target/release/v2ActivityTrackingService /usr/local/bin/activity-tracking-service
-COPY keys/public.pem ./keys/public.pem
+
 
 ENV APP_HOST=0.0.0.0
 ENV APP_PORT=8080
-ENV JWT_PUBLIC_PEM_PATH=./keys/public.pem
+
 
 EXPOSE 8080
 
