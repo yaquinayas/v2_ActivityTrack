@@ -80,3 +80,5 @@ Decisiones:
   el reintento idempotente y el uso de `teacher_email` en las vistas administrativas.
 * Se expone GET /teachers para administradores, con la proyección local ordenada
   por email y los campos id, email, created_at y updated_at.
+* GET /activity-sessions acepta teacher_id para administradores. Los usuarios
+  teacher permanecen forzados al UUID autenticado aunque envíen otro filtro.

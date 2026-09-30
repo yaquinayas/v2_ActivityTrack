@@ -707,6 +707,7 @@ Rutas:
 
 Filtros:
 
+- teacher_id, disponible para administradores;
 - state: Started, Paused, Completed o Cancelled;
 - academic_period_id;
 - course_id;
@@ -716,7 +717,8 @@ Filtros:
 - limit y offset.
 
 Los filtros se combinan con semántica AND. started_from debe ser anterior o
-igual a started_to.
+igual a started_to. Para usuarios con permiso teacher, el backend ignora un
+teacher_id ajeno y aplica siempre el UUID del usuario autenticado.
 
 El resumen contiene:
 
@@ -753,10 +755,8 @@ El panel debe:
   sesión activa asociada al sub del usuario autenticado, no las sesiones activas
   de todos los docentes.
 
-El listado actual no ofrece filtro teacher_id. Para localizar las sesiones de
-un docente se requiere navegar mediante sus contextos o implementar en el
-backend un contrato adicional; el panel no debe simular este filtro descargando
-sin límite todo el historial.
+El panel administrativo puede localizar directamente las sesiones de un
+docente mediante GET /activity-sessions?teacher_id=<UUID>.
 
 
 19. SALUD DEL SERVICIO
@@ -868,7 +868,6 @@ sugerencias y sesiones para soportar datos históricos no sincronizados.
 - GET /teachers lista únicamente la proyección local de docentes sincronizados;
   no lista todos los usuarios ni sustituye las consultas administrativas de
   Auth.
-- No hay filtro teacher_id en GET /activity-sessions.
 - No hay conteo total en los listados.
 - No hay operaciones masivas de creación, activación o eliminación para los
   catálogos administrativos.

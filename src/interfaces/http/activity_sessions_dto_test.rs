@@ -10,6 +10,7 @@ use crate::{
 fn history_params_apply_defaults_and_teacher_scope() {
     let teacher_id = Uuid::new_v4();
     let query = ActivitySessionHistoryParams {
+        teacher_id: Some(Uuid::new_v4()),
         academic_period_id: None,
         course_id: None,
         group_id: None,
@@ -30,6 +31,7 @@ fn history_params_apply_defaults_and_teacher_scope() {
 
 #[test]
 fn history_params_parse_filters() {
+    let teacher_id = Uuid::new_v4();
     let started_from = Utc::now() - Duration::days(1);
     let started_to = Utc::now();
     let academic_period_id = Uuid::new_v4();
@@ -37,6 +39,7 @@ fn history_params_parse_filters() {
     let group_id = Uuid::new_v4();
     let teaching_context_id = Uuid::new_v4();
     let query = ActivitySessionHistoryParams {
+        teacher_id: Some(teacher_id),
         academic_period_id: Some(academic_period_id),
         course_id: Some(course_id),
         group_id: Some(group_id),
@@ -50,7 +53,7 @@ fn history_params_parse_filters() {
     .into_query(None)
     .unwrap();
 
-    assert_eq!(query.teacher_id, None);
+    assert_eq!(query.teacher_id, Some(teacher_id));
     assert_eq!(query.academic_period_id, Some(academic_period_id));
     assert_eq!(query.course_id, Some(course_id));
     assert_eq!(query.group_id, Some(group_id));
@@ -65,6 +68,7 @@ fn history_params_parse_filters() {
 #[test]
 fn history_params_reject_invalid_values() {
     let invalid_limit = ActivitySessionHistoryParams {
+        teacher_id: None,
         academic_period_id: None,
         course_id: None,
         group_id: None,
@@ -78,6 +82,7 @@ fn history_params_reject_invalid_values() {
     assert!(invalid_limit.into_query(None).is_err());
 
     let invalid_state = ActivitySessionHistoryParams {
+        teacher_id: None,
         academic_period_id: None,
         course_id: None,
         group_id: None,

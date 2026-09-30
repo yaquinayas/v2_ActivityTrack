@@ -16,6 +16,7 @@ const MAX_LIMIT: i64 = 100;
 
 #[derive(Debug, Deserialize)]
 pub struct ActivitySessionHistoryParams {
+    pub teacher_id: Option<Uuid>,
     pub state: Option<String>,
     pub academic_period_id: Option<Uuid>,
     pub course_id: Option<Uuid>,
@@ -30,7 +31,7 @@ pub struct ActivitySessionHistoryParams {
 impl ActivitySessionHistoryParams {
     pub fn into_query(
         self,
-        teacher_id: Option<Uuid>,
+        authenticated_teacher_id: Option<Uuid>,
     ) -> Result<ActivitySessionHistoryQuery, String> {
         let limit = self.limit.unwrap_or(DEFAULT_LIMIT);
         let offset = self.offset.unwrap_or(0);
@@ -53,7 +54,7 @@ impl ActivitySessionHistoryParams {
             .transpose()?;
 
         Ok(ActivitySessionHistoryQuery {
-            teacher_id,
+            teacher_id: authenticated_teacher_id.or(self.teacher_id),
             academic_period_id: self.academic_period_id,
             course_id: self.course_id,
             group_id: self.group_id,

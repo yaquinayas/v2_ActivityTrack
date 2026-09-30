@@ -1695,7 +1695,9 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
 
     let history_response = teacher_router
         .clone()
-        .oneshot(authenticated_get("/activity-sessions?limit=20&offset=0"))
+        .oneshot(authenticated_get(&format!(
+            "/activity-sessions?teacher_id={other_teacher_id}&limit=20&offset=0"
+        )))
         .await
         .unwrap();
     assert_eq!(history_response.status(), StatusCode::OK);
@@ -1773,6 +1775,22 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
             .unwrap()
             .iter()
             .any(|session| session["id"] == json!(other_session_id))
+    );
+
+    let admin_filtered_response = admin_router
+        .clone()
+        .oneshot(authenticated_get(&format!(
+            "/activity-sessions?teacher_id={other_teacher_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(admin_filtered_response.status(), StatusCode::OK);
+    let admin_filtered = response_json(admin_filtered_response).await;
+    assert_eq!(admin_filtered.as_array().unwrap().len(), 1);
+    assert_eq!(admin_filtered[0]["id"], other_session_id.to_string());
+    assert_eq!(
+        admin_filtered[0]["teacher_id"],
+        other_teacher_id.to_string()
     );
 
     let admin_detail_response = admin_router
