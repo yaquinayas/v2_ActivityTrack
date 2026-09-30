@@ -148,6 +148,7 @@ impl ReviewActivitySuggestionDto {
 pub struct ActivitySuggestionDto {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teacher_email: Option<String>,
     pub teaching_context_id: Uuid,
     pub category: ActivitySuggestionResourceDto,
     pub model: ActivitySuggestionResourceDto,
@@ -167,6 +168,7 @@ impl From<ActivitySuggestion> for ActivitySuggestionDto {
         Self {
             id: suggestion.id,
             teacher_id: suggestion.teacher_id,
+            teacher_email: suggestion.teacher_email,
             teaching_context_id: suggestion.teaching_context_id,
             category: ActivitySuggestionResourceDto {
                 id: suggestion.category_id,

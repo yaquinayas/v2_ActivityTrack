@@ -18,6 +18,7 @@ use crate::{
 struct ActivitySuggestionRow {
     id: Uuid,
     teacher_id: Uuid,
+    teacher_email: Option<String>,
     category_id: Uuid,
     teaching_context_id: Uuid,
     category_code: String,
@@ -43,6 +44,7 @@ impl TryFrom<ActivitySuggestionRow> for ActivitySuggestion {
         Ok(Self {
             id: row.id,
             teacher_id: row.teacher_id,
+            teacher_email: row.teacher_email,
             category_id: row.category_id,
             teaching_context_id: row.teaching_context_id,
             category_code: row.category_code,
@@ -107,7 +109,8 @@ impl SqlxActivitySuggestionRepository {
 }
 
 const COLUMNS: &str = r#"
-    suggestion.id, suggestion.teacher_id, suggestion.category_id,
+    suggestion.id, suggestion.teacher_id, teacher.email AS teacher_email,
+    suggestion.category_id,
     suggestion.teaching_context_id,
     category.code AS category_code, category.name AS category_name,
     model.id AS model_id, model.code AS model_code, model.name AS model_name,
@@ -119,6 +122,7 @@ const COLUMNS: &str = r#"
 
 const FROM_JOINS: &str = r#"
     FROM activity_suggestions AS suggestion
+    LEFT JOIN teachers AS teacher ON teacher.id = suggestion.teacher_id
     INNER JOIN activity_categories AS category ON category.id = suggestion.category_id
     INNER JOIN pedagogical_models AS model ON model.id = category.model_id
 "#;

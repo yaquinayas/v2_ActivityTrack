@@ -54,6 +54,7 @@ use crate::{
         ReviewActivitySuggestion, UpdateActivitySuggestion,
     },
     application::onboarding_repository::OnboardingRepository,
+    application::teacher_repository::TeacherRepository,
     domain::{
         academic::academic_period::AcademicPeriod,
         academic::academic_period_type::AcademicPeriodType,
@@ -65,7 +66,7 @@ use crate::{
     },
     domain::{
         activity::repository_error::RepositoryError, activity_suggestion::ActivitySuggestion,
-        onboarding::TeacherOnboarding,
+        onboarding::TeacherOnboarding, teacher::Teacher,
     },
     infrastructure::persistence::postgres::{
         academic_period_repository::SqlxAcademicPeriodRepository,
@@ -81,6 +82,7 @@ use crate::{
         course_repository::SqlxCourseRepository, group_repository::SqlxGroupRepository,
         onboarding_repository::SqlxOnboardingRepository,
         pedagogical_model_repository::SqlxPedagogicalModelRepository,
+        teacher_repository::SqlxTeacherRepository,
         teaching_context_repository::SqlxTeachingContextRepository,
     },
 };
@@ -310,6 +312,16 @@ impl PersistenceService {
     ) -> Result<Option<ActivitySessionDetail>, RepositoryError> {
         SqlxActivitySessionQueryRepository::new(self.pool.clone())
             .find_detail(session_id)
+            .await
+    }
+
+    pub async fn upsert_teacher(
+        &self,
+        id: uuid::Uuid,
+        email: &str,
+    ) -> Result<Teacher, RepositoryError> {
+        SqlxTeacherRepository::new(self.pool.clone())
+            .upsert(id, email)
             .await
     }
 

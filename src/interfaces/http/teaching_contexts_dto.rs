@@ -73,6 +73,7 @@ pub struct TeachingContextStatusDto {
 pub struct TeachingContextDto {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teacher_email: Option<String>,
     pub academic_period_id: Uuid,
     pub group_id: Uuid,
     pub active: bool,
@@ -85,6 +86,7 @@ impl From<TeachingContext> for TeachingContextDto {
         Self {
             id: context.id,
             teacher_id: context.teacher_id,
+            teacher_email: context.teacher_email,
             academic_period_id: context.academic_period_id,
             group_id: context.group_id,
             active: context.active,

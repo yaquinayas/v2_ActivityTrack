@@ -18,6 +18,7 @@ use crate::{
 struct SessionSummaryRow {
     id: Uuid,
     teacher_id: Uuid,
+    teacher_email: Option<String>,
     teaching_context_id: Uuid,
     state: String,
     capture_mode: String,
@@ -31,6 +32,7 @@ struct SessionSummaryRow {
 struct SessionDetailRow {
     id: Uuid,
     teacher_id: Uuid,
+    teacher_email: Option<String>,
     teaching_context_id: Uuid,
     period_id: Uuid,
     period_code: String,
@@ -93,6 +95,7 @@ fn summary_from_row(row: SessionSummaryRow) -> Result<ActivitySessionSummary, Re
     Ok(ActivitySessionSummary {
         id: row.id,
         teacher_id: row.teacher_id,
+        teacher_email: row.teacher_email,
         teaching_context_id: row.teaching_context_id,
         state: parse_state(&row.state)?,
         capture_mode: CaptureMode::try_from(row.capture_mode.as_str())
@@ -116,6 +119,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
             SELECT
                 session.id,
                 session.teacher_id,
+                teacher.email AS teacher_email,
                 session.teaching_context_id,
                 session.state,
                 session.capture_mode,
@@ -124,6 +128,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
                 session.total_duration_seconds,
                 COUNT(segment.id) AS segment_count
             FROM activity_sessions AS session
+            LEFT JOIN teachers AS teacher ON teacher.id = session.teacher_id
             INNER JOIN teaching_contexts AS context ON context.id = session.teaching_context_id
             INNER JOIN academic_periods AS period ON period.id = context.academic_period_id
             INNER JOIN groups AS group_record ON group_record.id = context.group_id
@@ -136,7 +141,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
               AND ($6::uuid IS NULL OR group_record.course_id = $6)
               AND ($7::uuid IS NULL OR context.group_id = $7)
               AND ($8::uuid IS NULL OR context.id = $8)
-            GROUP BY session.id
+            GROUP BY session.id, teacher.email
             ORDER BY session.started_at DESC
             LIMIT $9 OFFSET $10
             "#,
@@ -166,6 +171,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
             SELECT
                 session.id,
                 session.teacher_id,
+                teacher.email AS teacher_email,
                 session.teaching_context_id,
                 session.state,
                 session.capture_mode,
@@ -174,10 +180,11 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
                 session.total_duration_seconds,
                 COUNT(segment.id) AS segment_count
             FROM activity_sessions AS session
+            LEFT JOIN teachers AS teacher ON teacher.id = session.teacher_id
             LEFT JOIN activity_segments AS segment ON segment.session_id = session.id
             WHERE session.teacher_id = $1
               AND session.state IN ('Started', 'Active', 'Paused')
-            GROUP BY session.id
+            GROUP BY session.id, teacher.email
             ORDER BY session.updated_at DESC
             LIMIT 1
             "#,
@@ -195,7 +202,8 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
     ) -> Result<Option<ActivitySessionDetail>, RepositoryError> {
         let session = sqlx::query_as::<_, SessionDetailRow>(
             r#"
-            SELECT session.id, session.teacher_id, session.teaching_context_id,
+            SELECT session.id, session.teacher_id, teacher.email AS teacher_email,
+                   session.teaching_context_id,
                    period.id AS period_id, period.code AS period_code,
                    period.label AS period_name, course.id AS course_id,
                    course.code AS course_code, course.name AS course_name,
@@ -204,6 +212,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
                    session.started_at, session.ended_at, session.total_duration_seconds,
                    session.version, session.created_at, session.updated_at
             FROM activity_sessions AS session
+            LEFT JOIN teachers AS teacher ON teacher.id = session.teacher_id
             INNER JOIN teaching_contexts AS context ON context.id = session.teaching_context_id
             INNER JOIN academic_periods AS period ON period.id = context.academic_period_id
             INNER JOIN groups AS group_record ON group_record.id = context.group_id
@@ -251,6 +260,7 @@ impl ActivitySessionQueryRepository for SqlxActivitySessionQueryRepository {
         Ok(Some(ActivitySessionDetail {
             id: session.id,
             teacher_id: session.teacher_id,
+            teacher_email: session.teacher_email,
             teaching_context_id: session.teaching_context_id,
             period: crate::application::activity::activity_session_query_repository::ActivitySessionContextResource {
                 id: session.period_id, code: session.period_code, name: session.period_name,

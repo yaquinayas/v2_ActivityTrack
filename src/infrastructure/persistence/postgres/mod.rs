@@ -16,6 +16,7 @@ pub mod models;
 pub mod onboarding_repository;
 pub mod pedagogical_model_repository;
 pub mod persistence_service;
+pub mod teacher_repository;
 pub mod teaching_context_repository;
 
 #[cfg(test)]

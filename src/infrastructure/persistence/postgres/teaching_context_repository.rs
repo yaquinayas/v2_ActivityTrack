@@ -18,6 +18,7 @@ use crate::{
 struct TeachingContextRow {
     id: Uuid,
     teacher_id: Uuid,
+    teacher_email: Option<String>,
     academic_period_id: Uuid,
     group_id: Uuid,
     active: bool,
@@ -71,6 +72,7 @@ impl From<TeachingContextRow> for TeachingContext {
         Self {
             id: row.id,
             teacher_id: row.teacher_id,
+            teacher_email: row.teacher_email,
             academic_period_id: row.academic_period_id,
             group_id: row.group_id,
             active: row.active,
@@ -117,7 +119,8 @@ impl SqlxTeachingContextRepository {
 }
 
 const SELECT_COLUMNS: &str = r#"
-    context.id, context.teacher_id, context.academic_period_id, context.group_id,
+    context.id, context.teacher_id, teacher.email AS teacher_email,
+    context.academic_period_id, context.group_id,
     context.active, context.created_at, context.updated_at
 "#;
 
@@ -147,6 +150,7 @@ impl TeachingContextRepository for SqlxTeachingContextRepository {
             r#"
             SELECT {SELECT_COLUMNS}
             FROM teaching_contexts AS context
+            LEFT JOIN teachers AS teacher ON teacher.id = context.teacher_id
             INNER JOIN groups AS group_record ON group_record.id = context.group_id
             WHERE ($1::uuid IS NULL OR context.teacher_id = $1)
               AND ($2::uuid IS NULL OR context.academic_period_id = $2)
@@ -172,7 +176,7 @@ impl TeachingContextRepository for SqlxTeachingContextRepository {
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<TeachingContext>, RepositoryError> {
         let sql = format!(
-            "SELECT {SELECT_COLUMNS} FROM teaching_contexts AS context WHERE context.id = $1"
+            "SELECT {SELECT_COLUMNS} FROM teaching_contexts AS context LEFT JOIN teachers AS teacher ON teacher.id = context.teacher_id WHERE context.id = $1"
         );
         let row = sqlx::query_as::<_, TeachingContextRow>(&sql)
             .bind(id)
@@ -221,22 +225,20 @@ impl TeachingContextRepository for SqlxTeachingContextRepository {
     ) -> Result<TeachingContext, RepositoryError> {
         self.validate_active_relations(command.academic_period_id, command.group_id)
             .await?;
-        let sql = format!(
+        let id: Uuid = sqlx::query_scalar(
             r#"
             INSERT INTO teaching_contexts (teacher_id, academic_period_id, group_id)
             VALUES ($1, $2, $3)
-            RETURNING id, teacher_id, academic_period_id, group_id,
-                      active, created_at, updated_at
-            "#
-        );
-        let row = sqlx::query_as::<_, TeachingContextRow>(&sql)
-            .bind(command.teacher_id)
-            .bind(command.academic_period_id)
-            .bind(command.group_id)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(write_error)?;
-        Ok(row.into())
+            RETURNING id
+            "#,
+        )
+        .bind(command.teacher_id)
+        .bind(command.academic_period_id)
+        .bind(command.group_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(write_error)?;
+        self.find_by_id(id).await?.ok_or(RepositoryError::NotFound)
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<TeachingContext, RepositoryError> {
@@ -248,23 +250,22 @@ impl TeachingContextRepository for SqlxTeachingContextRepository {
             self.validate_active_relations(context.academic_period_id, context.group_id)
                 .await?;
         }
-        let sql = format!(
+        let updated_id: Option<Uuid> = sqlx::query_scalar(
             r#"
             UPDATE teaching_contexts AS context
             SET active = $2, updated_at = NOW()
             WHERE context.id = $1
-            RETURNING context.id, context.teacher_id, context.academic_period_id,
-                      context.group_id, context.active, context.created_at,
-                      context.updated_at
-            "#
-        );
-        sqlx::query_as::<_, TeachingContextRow>(&sql)
-            .bind(id)
-            .bind(active)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(write_error)?
-            .map(TeachingContext::from)
+            RETURNING context.id
+            "#,
+        )
+        .bind(id)
+        .bind(active)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(write_error)?;
+        let updated_id = updated_id.ok_or(RepositoryError::NotFound)?;
+        self.find_by_id(updated_id)
+            .await?
             .ok_or(RepositoryError::NotFound)
     }
 

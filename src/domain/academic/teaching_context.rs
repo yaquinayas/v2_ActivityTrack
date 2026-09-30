@@ -5,6 +5,7 @@ use uuid::Uuid;
 pub struct TeachingContext {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teacher_email: Option<String>,
     pub academic_period_id: Uuid,
     pub group_id: Uuid,
     pub active: bool,

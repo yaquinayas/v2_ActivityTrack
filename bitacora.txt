@@ -58,3 +58,21 @@ Estado de validación al cerrar la fase 4:
 * ✅ 0 tests fallidos.
 * ✅ Endpoint validado desde HTTP hasta PostgreSQL.
 * ✅ Idempotencia y rollback verificados desde HTTP.
+
+---- Catálogo local de docentes ----
+
+Se añadió la tabla `teachers` como proyección local mínima de los usuarios docentes
+administrados por Auth. Auth continúa siendo responsable de la identidad; este servicio
+solamente conserva `id` y `email` para resolver sus propias respuestas sin consultar Auth.
+
+Decisiones:
+
+* El frontend sincroniza el docente después de crearlo en Auth mediante
+  `PUT /teachers/{teacher_id}`.
+* El endpoint exige permiso de administrador y realiza un upsert idempotente para permitir
+  reintentos cuando falle la segunda petición del flujo de alta.
+* Las respuestas conservan `teacher_id` y añaden `teacher_email`.
+* `teacher_email` es nullable porque pueden existir datos históricos anteriores a la
+  sincronización del catálogo.
+* Las consultas de sesiones, contextos docentes y sugerencias resuelven el correo con
+  `LEFT JOIN teachers`; no se agregó una dependencia HTTP en tiempo de lectura con Auth.

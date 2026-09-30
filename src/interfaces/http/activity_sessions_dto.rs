@@ -70,6 +70,8 @@ impl ActivitySessionHistoryParams {
 #[derive(Debug, Serialize)]
 pub struct ActivitySessionSummaryDto {
     pub id: Uuid,
+    pub teacher_id: Uuid,
+    pub teacher_email: Option<String>,
     pub teaching_context_id: Uuid,
     pub state: String,
     pub capture_mode: String,
@@ -83,6 +85,7 @@ pub struct ActivitySessionSummaryDto {
 pub struct ActivitySessionDetailDto {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teacher_email: Option<String>,
     pub teaching_context_id: Uuid,
     pub period: ActivitySessionContextResourceDto,
     pub course: ActivitySessionContextResourceDto,
@@ -130,6 +133,8 @@ impl From<ActivitySessionSummary> for ActivitySessionSummaryDto {
     fn from(session: ActivitySessionSummary) -> Self {
         Self {
             id: session.id,
+            teacher_id: session.teacher_id,
+            teacher_email: session.teacher_email,
             teaching_context_id: session.teaching_context_id,
             state: session.state.to_string(),
             capture_mode: session.capture_mode.to_string(),
@@ -146,6 +151,7 @@ impl From<ActivitySessionDetail> for ActivitySessionDetailDto {
         Self {
             id: session.id,
             teacher_id: session.teacher_id,
+            teacher_email: session.teacher_email,
             teaching_context_id: session.teaching_context_id,
             period: ActivitySessionContextResourceDto {
                 id: session.period.id,

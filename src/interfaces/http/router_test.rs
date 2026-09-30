@@ -518,6 +518,12 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
     ));
     let unauthorized_router = create_router(app_state(pool.clone(), teacher_id, Vec::new()));
     let unique = Uuid::new_v4().simple().to_string().to_uppercase();
+    sqlx::query("INSERT INTO teachers (id, email) VALUES ($1, $2)")
+        .bind(teacher_id)
+        .bind("context.teacher@example.com")
+        .execute(&pool)
+        .await
+        .unwrap();
     let period_type_id: Uuid = sqlx::query_scalar(
         "INSERT INTO academic_period_types (code, name) VALUES ($1, $2) RETURNING id",
     )
@@ -595,6 +601,7 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
     let created = response_json(created_response).await;
     let context_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
     assert_eq!(created["teacher_id"], teacher_id.to_string());
+    assert_eq!(created["teacher_email"], "context.teacher@example.com");
     assert_eq!(created["academic_period_id"], period_id.to_string());
     assert_eq!(created["group_id"], group_id.to_string());
 
@@ -619,7 +626,9 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
         .await
         .unwrap();
     assert_eq!(listed.status(), StatusCode::OK);
-    assert_eq!(response_json(listed).await.as_array().unwrap().len(), 1);
+    let listed = response_json(listed).await;
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["teacher_email"], "context.teacher@example.com");
 
     let inactive = admin_router
         .clone()
@@ -672,6 +681,11 @@ async fn teaching_context_routes_are_admin_only_and_support_assignment_lifecycle
         .unwrap();
     sqlx::query("DELETE FROM academic_period_types WHERE id = $1")
         .bind(period_type_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM teachers WHERE id = $1")
+        .bind(teacher_id)
         .execute(&pool)
         .await
         .unwrap();
@@ -1576,6 +1590,15 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
     let started_at = Utc::now() - Duration::hours(2);
     let active_started_at = Utc::now() - Duration::minutes(10);
 
+    sqlx::query("INSERT INTO teachers (id, email) VALUES ($1, $2), ($3, $4)")
+        .bind(teacher_id)
+        .bind("session.teacher@example.com")
+        .bind(other_teacher_id)
+        .bind("other.teacher@example.com")
+        .execute(&pool)
+        .await
+        .unwrap();
+
     sqlx::query(
         r#"
         INSERT INTO activity_definitions
@@ -1678,6 +1701,10 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
     assert_eq!(history_response.status(), StatusCode::OK);
     let history = response_json(history_response).await;
     assert_eq!(history.as_array().unwrap().len(), 2);
+    assert!(history.as_array().unwrap().iter().all(|session| {
+        session["teacher_id"] == teacher_id.to_string()
+            && session["teacher_email"] == "session.teacher@example.com"
+    }));
     assert!(
         history
             .as_array()
@@ -1713,6 +1740,7 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
         .unwrap();
     assert_eq!(detail_response.status(), StatusCode::OK);
     let detail = response_json(detail_response).await;
+    assert_eq!(detail["teacher_email"], "session.teacher@example.com");
     assert_eq!(
         detail["segments"][0]["activity_name"],
         "HTTP query activity"
@@ -1755,6 +1783,12 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
         .unwrap();
     assert_eq!(admin_detail_response.status(), StatusCode::OK);
 
+    sqlx::query("DELETE FROM teachers WHERE id = ANY($1)")
+        .bind(vec![teacher_id, other_teacher_id])
+        .execute(&pool)
+        .await
+        .unwrap();
+
     sqlx::query("DELETE FROM activity_sessions WHERE id = ANY($1)")
         .bind(vec![
             active_session_id,
@@ -1766,6 +1800,66 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
         .unwrap();
     sqlx::query("DELETE FROM activity_definitions WHERE id = $1")
         .bind(definition_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn teacher_route_is_admin_only_and_idempotently_updates_email() {
+    let actor_id = Uuid::new_v4();
+    let teacher_id = Uuid::new_v4();
+    let (pool, teacher_router) = postgres_test_context(actor_id).await;
+    let admin_router = create_router(app_state(
+        pool.clone(),
+        actor_id,
+        vec![ADMIN_PERMISSION_ID.to_string()],
+    ));
+
+    let forbidden = teacher_router
+        .oneshot(authenticated_json_request(
+            "PUT",
+            &format!("/teachers/{teacher_id}"),
+            json!({ "email": "teacher@example.com" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let created = admin_router
+        .clone()
+        .oneshot(authenticated_json_request(
+            "PUT",
+            &format!("/teachers/{teacher_id}"),
+            json!({ "email": " Teacher@Example.COM " }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let created = response_json(created).await;
+    assert_eq!(created["id"], teacher_id.to_string());
+    assert_eq!(created["email"], "teacher@example.com");
+
+    let updated = admin_router
+        .oneshot(authenticated_json_request(
+            "PUT",
+            &format!("/teachers/{teacher_id}"),
+            json!({ "email": "updated@example.com" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(updated.status(), StatusCode::OK);
+    assert_eq!(response_json(updated).await["email"], "updated@example.com");
+
+    let stored_email: String = sqlx::query_scalar("SELECT email FROM teachers WHERE id = $1")
+        .bind(teacher_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored_email, "updated@example.com");
+
+    sqlx::query("DELETE FROM teachers WHERE id = $1")
+        .bind(teacher_id)
         .execute(&pool)
         .await
         .unwrap();
@@ -2132,6 +2226,12 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
         admin_id,
         vec![ADMIN_PERMISSION_ID.to_string()],
     ));
+    sqlx::query("INSERT INTO teachers (id, email) VALUES ($1, $2)")
+        .bind(teacher_id)
+        .bind("suggestion.teacher@example.com")
+        .execute(&pool)
+        .await
+        .unwrap();
     let category_id: Uuid = sqlx::query_scalar(
         r#"
         SELECT category.id FROM activity_categories AS category
@@ -2214,6 +2314,7 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
     let created = response_json(create_response).await;
     let suggestion_id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
     assert_eq!(created["teacher_id"], teacher_id.to_string());
+    assert_eq!(created["teacher_email"], "suggestion.teacher@example.com");
     assert_eq!(
         created["teaching_context_id"],
         teaching_context_id.to_string()
@@ -2360,6 +2461,11 @@ async fn activity_suggestion_routes_enforce_scope_review_and_cancellation() {
     ] {
         sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
     }
+    sqlx::query("DELETE FROM teachers WHERE id = $1")
+        .bind(teacher_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

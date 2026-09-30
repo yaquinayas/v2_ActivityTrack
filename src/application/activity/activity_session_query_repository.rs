@@ -23,6 +23,7 @@ pub struct ActivitySessionHistoryQuery {
 pub struct ActivitySessionSummary {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teacher_email: Option<String>,
     pub teaching_context_id: Uuid,
     pub state: SessionState,
     pub capture_mode: CaptureMode,
@@ -36,6 +37,7 @@ pub struct ActivitySessionSummary {
 pub struct ActivitySessionDetail {
     pub id: Uuid,
     pub teacher_id: Uuid,
+    pub teacher_email: Option<String>,
     pub teaching_context_id: Uuid,
     pub period: ActivitySessionContextResource,
     pub course: ActivitySessionContextResource,

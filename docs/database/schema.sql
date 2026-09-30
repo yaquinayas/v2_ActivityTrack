@@ -1,3 +1,14 @@
+-- public.teachers definition
+
+CREATE TABLE public.teachers (
+	id uuid NOT NULL,
+	email varchar(255) NOT NULL,
+	created_at timestamptz DEFAULT now() NOT NULL,
+	updated_at timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT teachers_pkey PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX uq_teachers_email_ci ON public.teachers USING btree (LOWER(email));
+
 -- public.activity_sessions definition
 
 -- Drop table
