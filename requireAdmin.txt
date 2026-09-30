@@ -1,0 +1,868 @@
+REQUISITOS DEL PANEL DE ADMINISTRACIÓN — ACTIVITY TRACKING SERVICE
+================================================================
+
+Este documento define los requisitos funcionales y de integración del panel de
+administración que consumirá el backend actual. El panel administra la
+configuración académica y pedagógica, revisa sugerencias de docentes y consulta
+sesiones registradas.
+
+El documento describe exclusivamente capacidades disponibles en el contrato
+HTTP actual. No autoriza endpoints nuevos ni acceso directo a PostgreSQL.
+
+
+1. ALCANCE DEL PANEL
+====================
+
+El panel debe permitir a un administrador:
+
+- autenticarse mediante un JWT emitido por el servicio de identidad;
+- crear usuarios docentes mediante el servicio de identidad y sincronizar su
+  identificador y correo en este backend;
+- administrar tipos de periodo académico;
+- administrar periodos académicos;
+- administrar cursos y sus grupos;
+- asignar docentes a periodos y grupos mediante contextos de enseñanza;
+- administrar modelos pedagógicos y categorías de actividad;
+- administrar definiciones de actividad;
+- relacionar actividades con modelos y categorías dentro del catálogo;
+- configurar la disponibilidad de actividades por periodo y grupo;
+- revisar y resolver sugerencias de actividades enviadas por docentes;
+- consultar el historial y detalle de las sesiones de todos los docentes;
+- comprobar la disponibilidad básica del servicio.
+
+El panel no debe implementar con este backend:
+
+- login, recuperación de contraseña o emisión de tokens;
+- creación, edición o eliminación de identidades, credenciales, permisos o
+  roles mediante este backend;
+- asignación de permisos o roles;
+- modificación administrativa de sesiones, segmentos o eventos;
+- creación de sesiones en nombre de un docente;
+- reportes de esfuerzo, indicadores agregados o exportaciones;
+- consulta de totales de registros o paginación basada en total/next_page;
+- auditoría administrativa diferente del historial de eventos de una sesión.
+
+
+2. AUTENTICACIÓN Y AUTORIZACIÓN
+===============================
+
+Todas las rutas excepto GET /health requieren:
+
+    Authorization: Bearer <JWT>
+
+El JWT usa RS256. El backend valida firma, expiración, issuer y audience. El
+claim sub contiene el UUID del usuario autenticado y perms debe contener el
+identificador configurado en ADMIN_PERMISSION_ID.
+
+El panel debe:
+
+- obtener el JWT desde el servicio de identidad, no desde este backend;
+- adjuntar el token a cada petición protegida;
+- cerrar la sesión local o solicitar renovación ante HTTP 401;
+- ocultar las funciones administrativas cuando el usuario no tenga permiso;
+- mostrar acceso denegado ante HTTP 403;
+- no enviar administrator_id, reviewed_by ni otros campos de identidad que el
+  backend obtiene del claim sub.
+
+Un usuario teacher puede leer algunos catálogos, pero esto no sustituye el
+permiso admin requerido para operar el panel de administración.
+
+
+3. CONFIGURACIÓN HTTP GENERAL
+=============================
+
+La URL base depende del ambiente:
+
+    Local:       http://localhost:3000
+    Producción:  https://<servicio-cloud-run>
+
+Las peticiones con JSON deben incluir:
+
+    Content-Type: application/json
+
+Si el panel se ejecuta en navegador, su origen debe coincidir exactamente con
+CORS_ALLOWED_ORIGIN del backend. El servidor permite GET, POST, PUT, PATCH y
+DELETE, además de las cabeceras Content-Type y Authorization.
+
+El panel debe usar HTTPS en producción.
+
+
+4. NAVEGACIÓN PRINCIPAL
+=======================
+
+La navegación debe contener como mínimo estos módulos:
+
+1. Configuración académica.
+   - Tipos de periodo.
+   - Periodos académicos.
+   - Cursos.
+   - Grupos.
+   - Contextos de enseñanza.
+
+2. Catálogo pedagógico.
+   - Modelos pedagógicos.
+   - Categorías.
+   - Actividades.
+   - Relaciones del catálogo.
+   - Disponibilidades.
+
+3. Sugerencias de actividades.
+
+4. Sesiones de actividad.
+
+La pantalla de seguridad/usuarios pertenece funcionalmente al servicio de
+identidad. Cuando desde esa pantalla se cree un usuario docente, el panel debe
+ejecutar además la sincronización descrita en la sección 10.1.
+
+No se exige un dashboard de indicadores porque el backend todavía no ofrece
+agregaciones ni reportes.
+
+
+5. COMPORTAMIENTO COMÚN DE LOS LISTADOS
+=======================================
+
+Salvo donde se indique otra cosa, los listados aceptan:
+
+- active: true o false;
+- search: búsqueda textual;
+- limit: entero entre 1 y 100; por defecto 20;
+- offset: entero mayor o igual a 0; por defecto 0.
+
+El panel debe:
+
+- implementar paginación mediante limit y offset;
+- considerar terminada la paginación cuando la respuesta tenga menos elementos
+  que limit;
+- no esperar total, page, next_page ni metadatos de paginación;
+- conservar los filtros al avanzar o retroceder;
+- permitir al administrador consultar activos, inactivos o ambos;
+- enviar búsquedas vacías como parámetro omitido cuando sea posible;
+- aplicar debounce a search para evitar una petición por pulsación;
+- usar los UUID retornados por el backend como identificadores de operación.
+
+Los endpoints de listado devuelven arreglos JSON directos. La consulta
+contextual GET /activity-definitions?teaching_context_id=<UUID> es la excepción:
+devuelve un objeto con items, limit y offset.
+
+
+6. REGLAS COMUNES DE FORMULARIOS
+================================
+
+Para los recursos que usan code:
+
+- el valor es obligatorio;
+- el backend elimina espacios exteriores y lo convierte a mayúsculas;
+- admite letras mayúsculas, números, guion y guion bajo;
+- su longitud máxima es 100 caracteres;
+- debe respetarse la unicidad exigida por el backend.
+
+Para name y label:
+
+- el valor es obligatorio;
+- se eliminan espacios exteriores;
+- la longitud máxima es 255 caracteres.
+
+Los formularios deben enviar únicamente los campos documentados. Los DTO de
+escritura rechazan campos desconocidos.
+
+El panel debe distinguir entre:
+
+- editar datos mediante PUT;
+- activar o inactivar mediante PATCH /status;
+- eliminar físicamente mediante DELETE.
+
+La inactivación debe ser la operación preferida cuando se necesite conservar
+historial o existan relaciones. Una eliminación puede devolver HTTP 409 si el
+recurso está asociado con otros registros.
+
+
+7. TIPOS DE PERIODO ACADÉMICO
+=============================
+
+Pantalla requerida: listado con búsqueda, filtro de estado, paginación y
+acciones de crear, consultar, editar, activar/inactivar y eliminar.
+
+Rutas:
+
+    GET    /academic-period-types
+    POST   /academic-period-types
+    GET    /academic-period-types/{id}
+    PUT    /academic-period-types/{id}
+    PATCH  /academic-period-types/{id}/status
+    DELETE /academic-period-types/{id}
+
+Filtros del listado: active, search, limit y offset.
+
+Crear o actualizar:
+
+    {
+      "code": "SEMESTER",
+      "name": "Semestre"
+    }
+
+Cambiar estado:
+
+    { "active": false }
+
+El panel debe impedir la selección de un tipo inactivo al crear o actualizar
+un periodo. El backend puede rechazar la eliminación si tiene periodos
+asociados.
+
+
+8. PERIODOS ACADÉMICOS
+======================
+
+Pantalla requerida: listado con búsqueda, filtro de estado, paginación y
+acciones CRUD más cambio de estado.
+
+Rutas:
+
+    GET    /academic-periods
+    POST   /academic-periods
+    GET    /academic-periods/{id}
+    PUT    /academic-periods/{id}
+    PATCH  /academic-periods/{id}/status
+    DELETE /academic-periods/{id}
+
+Filtros del listado: active, search, limit y offset.
+
+Crear o actualizar:
+
+    {
+      "code": "2026A",
+      "label": "Primer periodo 2026",
+      "academic_period_type_id": "UUID",
+      "start_date": "2026-01-01",
+      "end_date": "2026-06-30"
+    }
+
+Reglas:
+
+- start_date debe ser anterior o igual a end_date;
+- academic_period_type_id debe existir y estar activo para crear, actualizar o
+  reactivar el periodo;
+- el selector de tipo debe cargar tipos activos;
+- el periodo puede inactivarse sin eliminarlo;
+- la eliminación puede ser rechazada si existen contextos, disponibilidades o
+  sesiones relacionadas.
+
+
+9. CURSOS
+=========
+
+Pantalla requerida: listado con búsqueda, filtro de estado, paginación y
+acciones CRUD más cambio de estado.
+
+Rutas:
+
+    GET    /courses
+    POST   /courses
+    GET    /courses/{id}
+    PUT    /courses/{id}
+    PATCH  /courses/{id}/status
+    DELETE /courses/{id}
+
+Filtros del listado: active, search, limit y offset.
+
+Crear o actualizar:
+
+    {
+      "code": "PROG_I",
+      "name": "Programación I"
+    }
+
+La eliminación puede ser rechazada si el curso tiene grupos u otros registros
+asociados.
+
+
+10. GRUPOS
+==========
+
+Los grupos pertenecen a un curso. La pantalla debe exigir primero seleccionar
+un curso y después mostrar sus grupos.
+
+Rutas:
+
+    GET    /groups?course_id=<UUID>
+    POST   /groups
+    GET    /groups/{id}
+    PUT    /groups/{id}
+    PATCH  /groups/{id}/status
+    DELETE /groups/{id}
+
+Filtros del listado: course_id obligatorio, active, search, limit y offset.
+
+Crear:
+
+    {
+      "course_id": "UUID",
+      "code": "A",
+      "name": "Grupo A"
+    }
+
+Actualizar:
+
+    {
+      "code": "A",
+      "name": "Grupo A"
+    }
+
+Reglas:
+
+- no existe cambio de course_id mediante PUT;
+- el curso debe existir y estar activo para crear o reactivar un grupo;
+- la eliminación puede ser rechazada si existen contextos, disponibilidades o
+  sesiones asociados.
+
+
+10.1. SINCRONIZACIÓN LOCAL DE DOCENTES
+======================================
+
+El servicio de identidad continúa siendo la fuente de verdad para usuarios,
+credenciales, permisos y roles. Este backend conserva únicamente una proyección
+local del docente con su UUID y correo para mostrar el email sin consultar al
+servicio de identidad en cada lectura.
+
+Flujo obligatorio al crear un usuario docente desde seguridad/usuarios:
+
+1. Crear el usuario en el servicio de identidad.
+2. Esperar una respuesta exitosa que incluya el UUID y el email del usuario.
+3. Enviar esos datos a este backend con el JWT del administrador.
+4. Considerar completado el flujo de interfaz cuando ambas peticiones hayan
+   respondido correctamente.
+5. Si falla la segunda petición, conservar el resultado de Auth y permitir
+   reintentar solamente la sincronización local.
+
+Ruta:
+
+    PUT /teachers/{teacher_id}
+
+Body:
+
+    {
+      "email": "docente@universidad.edu.co"
+    }
+
+Respuesta HTTP 200:
+
+    {
+      "id": "UUID",
+      "email": "docente@universidad.edu.co",
+      "created_at": "2026-09-29T20:00:00Z",
+      "updated_at": "2026-09-29T20:00:00Z"
+    }
+
+Reglas:
+
+- la ruta requiere ADMIN_PERMISSION_ID;
+- teacher_id debe ser el mismo UUID retornado por Auth;
+- email es obligatorio, se normaliza a minúsculas y admite hasta 255
+  caracteres;
+- la operación es idempotente: puede repetirse para el mismo teacher_id;
+- una repetición con otro email actualiza el correo local;
+- dos teacher_id diferentes no pueden compartir el mismo email;
+- HTTP 409 indica que el email ya está asociado a otro docente;
+- este endpoint no crea credenciales, permisos ni roles;
+- actualmente no existe GET /teachers para listar docentes.
+
+
+11. CONTEXTOS DE ENSEÑANZA
+==========================
+
+Un contexto asigna un docente a un periodo académico y a un grupo. El curso se
+deriva del grupo y no se envía al crear la asignación.
+
+Rutas administrativas:
+
+    GET    /teaching-contexts
+    POST   /teaching-contexts
+    GET    /teaching-contexts/{id}
+    PATCH  /teaching-contexts/{id}/status
+    DELETE /teaching-contexts/{id}
+
+Filtros: teacher_id, academic_period_id, course_id, group_id, active, limit y
+offset.
+
+Crear:
+
+    {
+      "teacher_id": "UUID",
+      "academic_period_id": "UUID",
+      "group_id": "UUID"
+    }
+
+Cada respuesta administrativa de contexto contiene teacher_id y
+teacher_email. teacher_email puede ser null para asignaciones históricas cuyo
+docente todavía no haya sido sincronizado.
+
+Reglas de interfaz:
+
+- permitir filtrar asignaciones por docente, periodo, curso, grupo y estado;
+- seleccionar primero el curso y cargar sus grupos activos;
+- seleccionar un periodo activo;
+- obtener teacher_id desde la respuesta del servicio de identidad y ejecutar
+  primero PUT /teachers/{teacher_id}; este backend todavía no ofrece un listado
+  de docentes;
+- mostrar teacher_email como identificador legible del docente y conservar
+  teacher_id para filtros, peticiones y soporte;
+- no ofrecer edición de los identificadores de una asignación existente;
+- usar cambio de estado o eliminación y nueva creación cuando la asignación sea
+  incorrecta;
+- advertir que inactivar un contexto impide su selección actual en la app
+  docente, aunque el backend conserva reglas de sincronización tardía;
+- la eliminación puede ser rechazada si existen sesiones asociadas.
+
+
+12. MODELOS PEDAGÓGICOS
+=======================
+
+Pantalla requerida: listado con búsqueda, estado, paginación y acciones CRUD
+más cambio de estado.
+
+Rutas:
+
+    GET    /pedagogical-models
+    POST   /pedagogical-models
+    GET    /pedagogical-models/{id}
+    PUT    /pedagogical-models/{id}
+    PATCH  /pedagogical-models/{id}/status
+    DELETE /pedagogical-models/{id}
+
+Crear o actualizar:
+
+    {
+      "code": "ADDIE",
+      "name": "ADDIE"
+    }
+
+La inactivación afecta la disponibilidad efectiva de sus categorías y
+relaciones de catálogo. La eliminación puede ser rechazada si tiene categorías
+o relaciones asociadas.
+
+
+13. CATEGORÍAS DE ACTIVIDAD
+===========================
+
+Las categorías pertenecen a un modelo pedagógico. La pantalla debe seleccionar
+un modelo antes de listar o crear categorías.
+
+Rutas:
+
+    GET    /activity-categories?model_id=<UUID>
+    POST   /activity-categories
+    GET    /activity-categories/{id}
+    PUT    /activity-categories/{id}
+    PATCH  /activity-categories/{id}/status
+    DELETE /activity-categories/{id}
+
+Filtros: model_id obligatorio, active, search, limit y offset.
+
+Crear:
+
+    {
+      "model_id": "UUID",
+      "code": "DESIGN",
+      "name": "Diseño",
+      "sort_order": 1
+    }
+
+Actualizar:
+
+    {
+      "code": "DESIGN",
+      "name": "Diseño",
+      "sort_order": 1
+    }
+
+Reglas:
+
+- sort_order debe ser mayor que cero;
+- no existe cambio de model_id mediante PUT;
+- el modelo debe estar activo para crear o reactivar una categoría;
+- el orden visual debe respetar sort_order;
+- la eliminación puede ser rechazada si existen relaciones de catálogo,
+  sugerencias u otros registros asociados.
+
+
+14. DEFINICIONES DE ACTIVIDAD
+=============================
+
+Pantalla requerida: catálogo administrativo general con búsqueda, filtro de
+estado, paginación y acciones CRUD más cambio de estado.
+
+Rutas:
+
+    GET    /activity-definitions
+    POST   /activity-definitions
+    GET    /activity-definitions/{id}
+    PUT    /activity-definitions/{id}
+    PATCH  /activity-definitions/{id}/status
+    DELETE /activity-definitions/{id}
+
+Filtros administrativos efectivos: active, search, limit y offset. El panel no
+debe ofrecer category_id en el listado general porque el backend solo aplica
+ese filtro cuando también se usa la consulta contextual con
+teaching_context_id. El panel no necesita teaching_context_id para administrar
+el listado general.
+
+Crear:
+
+    {
+      "code": "COURSE_PLANNING",
+      "name": "Planeación",
+      "description": null,
+      "category_id": "UUID"
+    }
+
+Actualizar:
+
+    {
+      "code": "COURSE_PLANNING",
+      "name": "Planeación",
+      "description": null
+    }
+
+Reglas:
+
+- category_id es obligatorio al crear;
+- no existe cambio de categoría mediante PUT;
+- description es opcional y puede enviarse como null;
+- code debe ser único;
+- DELETE devuelve HTTP 409 cuando existen segmentos asociados;
+- una actividad inactiva no debe mostrarse como seleccionable al docente.
+
+
+15. RELACIONES DEL CATÁLOGO PEDAGÓGICO
+======================================
+
+Una relación vincula una definición de actividad con un modelo y una categoría.
+El panel debe permitir visualizar la jerarquía:
+
+    modelo pedagógico -> categoría -> actividad
+
+Rutas:
+
+    GET    /activity-catalog-entries
+    POST   /activity-catalog-entries
+    GET    /activity-catalog-entries/{id}
+    PATCH  /activity-catalog-entries/{id}/status
+    DELETE /activity-catalog-entries/{id}
+
+Filtros: activity_id, model_id, category_id, active, search, limit y offset.
+
+Crear:
+
+    {
+      "activity_id": "UUID",
+      "model_id": "UUID",
+      "category_id": "UUID"
+    }
+
+Reglas:
+
+- actividad, modelo y categoría deben existir y estar activos;
+- la categoría debe pertenecer al modelo seleccionado;
+- no existe PUT para modificar una relación;
+- para corregirla se debe eliminar y crear otra, si las restricciones lo
+  permiten;
+- la reactivación exige que todas las referencias continúen activas;
+- el listado retorna los objetos resumidos de actividad, modelo y categoría.
+
+
+16. DISPONIBILIDADES DE ACTIVIDAD
+=================================
+
+Una disponibilidad habilita una actividad para un periodo académico y un
+grupo. El curso se deriva del grupo.
+
+Estas rutas son exclusivas de admin:
+
+    GET    /activity-availabilities
+    POST   /activity-availabilities
+    GET    /activity-availabilities/{id}
+    PATCH  /activity-availabilities/{id}/status
+    DELETE /activity-availabilities/{id}
+
+Filtros: activity_id, academic_period_id, course_id, group_id, active, limit y
+offset.
+
+Crear:
+
+    {
+      "activity_id": "UUID",
+      "academic_period_id": "UUID",
+      "group_id": "UUID"
+    }
+
+Reglas:
+
+- seleccionar un periodo, un curso, uno de sus grupos y una actividad;
+- las referencias requeridas deben existir y estar activas;
+- no existe PUT para cambiar una disponibilidad;
+- la reactivación exige que sus referencias sigan activas;
+- el panel debe prevenir visualmente duplicados, pero debe manejar HTTP 409 si
+  el backend detecta una relación ya existente;
+- inactivar una disponibilidad impide nuevas selecciones contextuales, pero no
+  elimina la referencia histórica necesaria para sincronización tardía.
+
+
+17. SUGERENCIAS DE ACTIVIDADES
+==============================
+
+El panel debe incluir una bandeja administrativa de sugerencias enviadas por
+docentes.
+
+Rutas utilizadas por admin:
+
+    GET   /activity-suggestions
+    GET   /activity-suggestions/{id}
+    PATCH /activity-suggestions/{id}/review
+
+Filtros: status, teacher_id, created_from, created_to, limit y offset. Las
+fechas usan RFC 3339 y created_from debe ser anterior o igual a created_to. El
+orden del backend es created_at DESC.
+
+Cada elemento muestra como mínimo:
+
+- id;
+- teacher_id;
+- teacher_email;
+- teaching_context_id;
+- modelo y categoría;
+- proposed_name y proposed_description;
+- status;
+- review_comment;
+- reviewed_at y reviewed_by;
+- created_activity_definition_id;
+- created_at y updated_at.
+
+Estados posibles:
+
+- Pending;
+- Approved;
+- Rejected;
+- Cancelled.
+
+Solo las sugerencias Pending deben presentar acciones de revisión.
+teacher_email puede ser null para datos históricos anteriores a la
+sincronización del docente. La interfaz debe mostrar el email cuando esté
+presente y usar teacher_id como respaldo.
+
+Aprobar:
+
+    {
+      "status": "Approved",
+      "review_comment": "Aprobada",
+      "code": "NEW_ACTIVITY",
+      "name": "Nueva actividad",
+      "description": null
+    }
+
+Rechazar:
+
+    {
+      "status": "Rejected",
+      "review_comment": "Motivo obligatorio"
+    }
+
+Reglas:
+
+- status de revisión solo acepta Approved o Rejected;
+- review_comment es obligatorio;
+- al aprobar son obligatorios code y name;
+- al rechazar no deben enviarse code, name ni description como definición;
+- la aprobación crea la activity_definition de forma transaccional;
+- reviewed_by se obtiene del sub del administrador autenticado;
+- tras aprobar, el panel debe mostrar created_activity_definition_id;
+- el admin no puede crear, editar o cancelar una sugerencia mediante las rutas
+  reservadas al docente.
+
+
+18. CONSULTA ADMINISTRATIVA DE SESIONES
+=======================================
+
+El administrador puede consultar las sesiones de todos los docentes. El panel
+debe proporcionar un historial con filtros y una vista de detalle de solo
+lectura.
+
+Rutas:
+
+    GET /activity-sessions
+    GET /activity-sessions/{session_id}
+
+Filtros:
+
+- state: Started, Paused, Completed o Cancelled;
+- academic_period_id;
+- course_id;
+- group_id;
+- teaching_context_id;
+- started_from y started_to en RFC 3339;
+- limit y offset.
+
+Los filtros se combinan con semántica AND. started_from debe ser anterior o
+igual a started_to.
+
+El resumen contiene:
+
+- id;
+- teacher_id;
+- teacher_email;
+- teaching_context_id;
+- state;
+- capture_mode: LIVE o RETROSPECTIVE;
+- started_at y ended_at;
+- total_duration_seconds;
+- segment_count.
+
+El detalle contiene además:
+
+- periodo, curso y grupo;
+- version, created_at y updated_at;
+- segmentos con actividad, rango temporal y notas;
+- historial de eventos con device_id, sequence_number, event_type, occurred_at
+  y payload.
+
+El panel debe:
+
+- mostrar teacher_email como identificador principal del docente y usar
+  teacher_id cuando el email sea null;
+- mostrar duraciones nulas o sesiones abiertas sin asumir cero;
+- presentar fechas según la zona horaria de la interfaz, conservando el valor
+  RFC 3339 recibido;
+- ordenar visualmente segmentos y eventos cronológicamente;
+- identificar claramente sesiones LIVE y RETROSPECTIVE;
+- mantener la vista en modo consulta, porque no existen endpoints
+  administrativos para editar o eliminar sesiones, segmentos o eventos;
+- no usar GET /activity-sessions/active como vista global: esa ruta busca la
+  sesión activa asociada al sub del usuario autenticado, no las sesiones activas
+  de todos los docentes.
+
+El listado actual no ofrece filtro teacher_id. Para localizar las sesiones de
+un docente se requiere navegar mediante sus contextos o implementar en el
+backend un contrato adicional; el panel no debe simular este filtro descargando
+sin límite todo el historial.
+
+
+19. SALUD DEL SERVICIO
+======================
+
+    GET /health
+
+Devuelve HTTP 200 cuando el proceso HTTP responde. No requiere JWT.
+
+Esta ruta no verifica PostgreSQL ni las dependencias externas. El panel puede
+usarla para una comprobación básica de disponibilidad, pero no debe presentarla
+como diagnóstico completo del sistema.
+
+
+20. CÓDIGOS HTTP Y MANEJO DE ERRORES
+====================================
+
+- 200 OK: consulta, actualización o cambio de estado exitoso.
+- 201 Created: recurso creado correctamente.
+- 204 No Content: eliminación completada.
+- 400 Bad Request: filtros, rangos, estados o reglas de negocio inválidos.
+- 401 Unauthorized: token ausente, inválido o expirado.
+- 403 Forbidden: permiso insuficiente.
+- 404 Not Found: recurso o ruta inexistente.
+- 409 Conflict: código o relación duplicada, referencia inactiva, estado
+  incompatible o recurso con registros asociados.
+- 415 Unsupported Media Type: Content-Type ausente o incorrecto.
+- 422 Unprocessable Entity: JSON, UUID, fecha o tipo de campo inválido.
+- 500 Internal Server Error: fallo de persistencia o infraestructura.
+
+Los errores de aplicación usan generalmente:
+
+    {
+      "error": "descripción"
+    }
+
+El panel debe decidir el comportamiento por código HTTP. El texto es
+informativo y puede cambiar sin modificar el contrato.
+
+Ante HTTP 409, el panel debe conservar los datos del formulario y mostrar el
+conflicto sin asumir que la operación fue aplicada. Ante errores 5xx, no debe
+repetir automáticamente operaciones de creación o eliminación sin confirmación
+del estado actual.
+
+
+21. REQUISITOS DE EXPERIENCIA DE USUARIO
+========================================
+
+- Solicitar confirmación antes de DELETE.
+- Diferenciar visualmente recursos activos e inactivos.
+- Deshabilitar selectores dependientes hasta cargar su recurso padre.
+- Actualizar el listado después de crear, editar, cambiar estado o eliminar.
+- Conservar filtros y offset al regresar desde un detalle.
+- Mostrar estados de carga, vacío y error en cada listado.
+- Evitar envíos dobles mientras una mutación está en curso.
+- No asumir éxito hasta recibir el código HTTP correspondiente.
+- Mostrar fechas y horas de forma consistente e indicar la zona horaria usada.
+- Permitir copiar UUID cuando sea necesario para soporte o trazabilidad.
+- No exponer el JWT, detalles internos de PostgreSQL ni mensajes técnicos de un
+  error 500.
+
+
+22. ORDEN DE CONFIGURACIÓN RECOMENDADO
+=====================================
+
+Las dependencias del backend hacen necesario este orden operativo:
+
+1. Crear tipos de periodo académico.
+2. Crear periodos académicos.
+3. Crear cursos.
+4. Crear grupos asociados a cursos.
+5. Crear el usuario docente en Auth y sincronizarlo mediante
+   PUT /teachers/{teacher_id}.
+6. Crear contextos que asignen docentes a periodos y grupos.
+7. Crear modelos pedagógicos.
+8. Crear categorías asociadas a modelos.
+9. Crear definiciones de actividad.
+10. Crear relaciones entre actividades, modelos y categorías.
+11. Crear disponibilidades por periodo y grupo.
+
+El panel debe respetar estas dependencias en sus selectores y formularios. No
+debe crear recursos hijos con referencias inexistentes o inactivas.
+
+
+23. FORMAS DE RESPUESTA Y DATOS
+===============================
+
+- Los identificadores se reciben como UUID String.
+- Las marcas de tiempo se reciben en RFC 3339.
+- Las fechas de periodos se reciben como YYYY-MM-DD.
+- Los listados normales son arreglos JSON directos.
+- Los recursos administrativos incluyen normalmente id, active, created_at y
+  updated_at, además de sus campos específicos.
+- DELETE exitoso no contiene cuerpo.
+- GET por id devuelve un objeto individual.
+
+El panel debe modelar description, ended_at, total_duration_seconds,
+review_comment, reviewed_at, reviewed_by y created_activity_definition_id como
+campos anulables donde corresponda.
+
+teacher_email también debe modelarse como anulable en contextos de enseñanza,
+sugerencias y sesiones para soportar datos históricos no sincronizados.
+
+
+24. LIMITACIONES DEL CONTRATO ACTUAL
+===================================
+
+- No hay versionado de la API en la ruta.
+- Existe sincronización individual mediante PUT /teachers/{teacher_id}, pero no
+  hay endpoint administrativo para listar docentes o usuarios.
+- No hay filtro teacher_id en GET /activity-sessions.
+- No hay conteo total en los listados.
+- No hay operaciones masivas de creación, activación o eliminación para los
+  catálogos administrativos.
+- No hay endpoint para modificar un teaching_context existente.
+- No hay PUT para relaciones del catálogo ni disponibilidades.
+- No hay endpoints administrativos para corregir sesiones o eventos.
+- GET /health no comprueba PostgreSQL.
+- GET /reports/effort no está implementado y no debe integrarse todavía.
+- El backend no ofrece exportación CSV, Excel o PDF.
+- El backend no proporciona métricas para un dashboard administrativo.
+
+Estas limitaciones deben reflejarse en la interfaz. Cualquier funcionalidad que
+las requiera necesita primero ampliar y documentar el contrato del backend.

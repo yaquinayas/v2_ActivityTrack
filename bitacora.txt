@@ -76,3 +76,5 @@ Decisiones:
   sincronización del catálogo.
 * Las consultas de sesiones, contextos docentes y sugerencias resuelven el correo con
   `LEFT JOIN teachers`; no se agregó una dependencia HTTP en tiempo de lectura con Auth.
+* `requireAdmin.txt` documenta el flujo frontend Auth -> PUT /teachers/{teacher_id},
+  el reintento idempotente y el uso de `teacher_email` en las vistas administrativas.
