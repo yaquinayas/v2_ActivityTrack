@@ -325,6 +325,10 @@ impl PersistenceService {
             .await
     }
 
+    pub async fn list_teachers(&self) -> Result<Vec<Teacher>, RepositoryError> {
+        SqlxTeacherRepository::new(self.pool.clone()).list().await
+    }
+
     pub async fn list_academic_period_types(
         &self,
         query: &AcademicPeriodTypeQuery,

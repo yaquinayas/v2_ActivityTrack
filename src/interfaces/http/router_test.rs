@@ -1816,6 +1816,13 @@ async fn teacher_route_is_admin_only_and_idempotently_updates_email() {
         vec![ADMIN_PERMISSION_ID.to_string()],
     ));
 
+    let forbidden_list = teacher_router
+        .clone()
+        .oneshot(authenticated_get("/teachers"))
+        .await
+        .unwrap();
+    assert_eq!(forbidden_list.status(), StatusCode::FORBIDDEN);
+
     let forbidden = teacher_router
         .oneshot(authenticated_json_request(
             "PUT",
@@ -1841,6 +1848,7 @@ async fn teacher_route_is_admin_only_and_idempotently_updates_email() {
     assert_eq!(created["email"], "teacher@example.com");
 
     let updated = admin_router
+        .clone()
         .oneshot(authenticated_json_request(
             "PUT",
             &format!("/teachers/{teacher_id}"),
@@ -1850,6 +1858,20 @@ async fn teacher_route_is_admin_only_and_idempotently_updates_email() {
         .unwrap();
     assert_eq!(updated.status(), StatusCode::OK);
     assert_eq!(response_json(updated).await["email"], "updated@example.com");
+
+    let listed = admin_router
+        .oneshot(authenticated_get("/teachers"))
+        .await
+        .unwrap();
+    assert_eq!(listed.status(), StatusCode::OK);
+    let listed = response_json(listed).await;
+    let teacher = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|teacher| teacher["id"] == teacher_id.to_string())
+        .unwrap();
+    assert_eq!(teacher["email"], "updated@example.com");
 
     let stored_email: String = sqlx::query_scalar("SELECT email FROM teachers WHERE id = $1")
         .bind(teacher_id)

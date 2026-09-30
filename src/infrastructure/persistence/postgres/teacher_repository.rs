@@ -50,6 +50,20 @@ fn write_error(error: sqlx::Error) -> RepositoryError {
 
 #[async_trait]
 impl TeacherRepository for SqlxTeacherRepository {
+    async fn list(&self) -> Result<Vec<Teacher>, RepositoryError> {
+        let rows = sqlx::query_as::<_, TeacherRow>(
+            r#"
+            SELECT id, email, created_at, updated_at
+            FROM teachers
+            ORDER BY LOWER(email), id
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.into_iter().map(Teacher::from).collect())
+    }
+
     async fn upsert(&self, id: Uuid, email: &str) -> Result<Teacher, RepositoryError> {
         let row = sqlx::query_as::<_, TeacherRow>(
             r#"

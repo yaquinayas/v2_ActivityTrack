@@ -62,7 +62,7 @@ use crate::{
             create_pedagogical_model, delete_pedagogical_model, get_pedagogical_model,
             list_pedagogical_models, set_pedagogical_model_status, update_pedagogical_model,
         },
-        teachers_handler::upsert_teacher,
+        teachers_handler::{list_teachers, upsert_teacher},
         teaching_contexts_handler::{
             create_teaching_context, delete_teaching_context, get_teaching_context,
             list_my_teaching_contexts, list_teaching_contexts, set_teaching_context_status,
@@ -261,6 +261,7 @@ pub fn create_router_with_allowed_origin(state: AppState, allowed_origin: &str) 
             "/users/me/onboarding",
             get(get_my_onboarding).patch(update_my_onboarding),
         )
+        .route("/teachers", get(list_teachers))
         .route("/teachers/{teacher_id}", axum::routing::put(upsert_teacher))
         .route(
             "/activity-suggestions",

@@ -17,6 +17,21 @@ use crate::{
     presentation::middleware::auth::AuthExtractor,
 };
 
+pub async fn list_teachers(
+    State(state): State<AppState>,
+    AuthExtractor(user): AuthExtractor,
+) -> Result<Json<Vec<TeacherDto>>, TeachersHttpError> {
+    authorize_admin(&state, &user)?;
+    let teachers = state
+        .service
+        .list_teachers()
+        .await?
+        .into_iter()
+        .map(TeacherDto::from)
+        .collect();
+    Ok(Json(teachers))
+}
+
 pub async fn upsert_teacher(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,

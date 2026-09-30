@@ -333,9 +333,24 @@ Flujo obligatorio al crear un usuario docente desde seguridad/usuarios:
 5. Si falla la segunda petición, conservar el resultado de Auth y permitir
    reintentar solamente la sincronización local.
 
-Ruta:
+Rutas:
 
+    GET /teachers
     PUT /teachers/{teacher_id}
+
+GET /teachers retorna un arreglo JSON directo ordenado por email:
+
+    [
+      {
+        "id": "UUID",
+        "email": "docente@universidad.edu.co",
+        "created_at": "2026-09-29T20:00:00Z",
+        "updated_at": "2026-09-29T20:00:00Z"
+      }
+    ]
+
+El panel debe usar este listado para seleccionar docentes y mostrar el email,
+manteniendo id como valor interno de formularios y filtros.
 
 Body:
 
@@ -363,7 +378,7 @@ Reglas:
 - dos teacher_id diferentes no pueden compartir el mismo email;
 - HTTP 409 indica que el email ya está asociado a otro docente;
 - este endpoint no crea credenciales, permisos ni roles;
-- actualmente no existe GET /teachers para listar docentes.
+- GET /teachers y PUT /teachers/{teacher_id} requieren ADMIN_PERMISSION_ID.
 
 
 11. CONTEXTOS DE ENSEÑANZA
@@ -400,9 +415,9 @@ Reglas de interfaz:
 - permitir filtrar asignaciones por docente, periodo, curso, grupo y estado;
 - seleccionar primero el curso y cargar sus grupos activos;
 - seleccionar un periodo activo;
-- obtener teacher_id desde la respuesta del servicio de identidad y ejecutar
-  primero PUT /teachers/{teacher_id}; este backend todavía no ofrece un listado
-  de docentes;
+- cargar los docentes desde GET /teachers para seleccionar teacher_id por
+  email; el alta inicial sigue usando el UUID retornado por Auth y luego ejecuta
+  PUT /teachers/{teacher_id};
 - mostrar teacher_email como identificador legible del docente y conservar
   teacher_id para filtros, peticiones y soporte;
 - no ofrecer edición de los identificadores de una asignación existente;
@@ -850,8 +865,9 @@ sugerencias y sesiones para soportar datos históricos no sincronizados.
 ===================================
 
 - No hay versionado de la API en la ruta.
-- Existe sincronización individual mediante PUT /teachers/{teacher_id}, pero no
-  hay endpoint administrativo para listar docentes o usuarios.
+- GET /teachers lista únicamente la proyección local de docentes sincronizados;
+  no lista todos los usuarios ni sustituye las consultas administrativas de
+  Auth.
 - No hay filtro teacher_id en GET /activity-sessions.
 - No hay conteo total en los listados.
 - No hay operaciones masivas de creación, activación o eliminación para los
