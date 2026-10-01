@@ -1,0 +1,137 @@
+@startuml BackendComponents
+title v2ActivityTrackingService - Componentes y capas
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Cliente offline-first" as Client
+component "Servicio de identidad externo\nauthService" as AuthService <<external>>
+
+package "Adaptadores primarios" {
+  component "Router Axum\nREST/JSON + CORS" as Router
+  component "Handlers + DTOs\nsrc/interfaces/http" as Handlers
+  component "AuthExtractor\nsrc/presentation/middleware" as AuthExtractor
+}
+
+package "Aplicacion" {
+  component "ProcessActivityEventsUseCase" as EventsUseCase
+  component "Puertos de repositorio" as RepositoryPorts
+  interface "TokenValidator" as TokenValidator
+}
+
+package "Dominio" {
+  component "ActivitySession\nAgregado y reglas temporales" as Session
+  component "ActivityEvent / ActivitySegment" as ActivityDomain
+  component "Modelo academico, sugerencias,\nonboarding y docentes" as AcademicDomain
+  component "AuthUser y permisos" as AuthUser
+}
+
+package "Adaptadores secundarios / Infraestructura" {
+  component "PersistenceService\nFachada + Unit of Work" as Persistence
+  component "Repositorios SQLx PostgreSQL" as SqlxRepositories
+  component "JwtRs256Validator" as JwtValidator
+}
+
+database "PostgreSQL" as PostgreSQL
+
+Client --> AuthService : obtiene access/refresh tokens
+Client --> Router : HTTPS REST + JSON\nBearer access token
+Router --> AuthExtractor
+Router --> Handlers
+AuthExtractor --> TokenValidator : validate(token)
+TokenValidator <|.. JwtValidator
+JwtValidator --> AuthUser : construye identidad
+Handlers --> Persistence : comandos y consultas
+Persistence --> EventsUseCase : batch de eventos
+EventsUseCase --> RepositoryPorts
+EventsUseCase --> Session : apply(event)
+Session --> ActivityDomain
+RepositoryPorts <|.. SqlxRepositories
+Persistence --> SqlxRepositories : transaccion compartida
+SqlxRepositories --> PostgreSQL : SQL/SQLx
+Handlers ..> AcademicDomain : DTO hacia/desde dominio
+
+note right of AuthService
+  Fuera de este repositorio:
+  autenticacion primaria,
+  emision, revocacion y
+  rotacion de refresh tokens.
+end note
+
+note bottom of PostgreSQL
+  Estado materializado:
+  activity_sessions y activity_segments
+  Historial:
+  activity_events
+end note
+@enduml
+
+@startuml AuthenticationAndRefresh
+title Autenticacion, autorizacion y renovacion de tokens
+skinparam shadowing false
+autonumber
+
+actor Usuario
+participant "Cliente" as Client
+participant "authService\n(externo)" as Auth
+participant "Router / Handler\nAxum" as Backend
+participant "AuthExtractor" as Extractor
+participant "JwtRs256Validator" as Validator
+participant "PersistenceService" as Service
+database "PostgreSQL" as DB
+
+group Autenticacion primaria (fuera de este repositorio)
+  Usuario -> Client : ingresa credenciales
+  Client -> Auth : solicitud de autenticacion
+  Auth -> Auth : valida identidad y permisos
+  Auth --> Client : access token RS256 + refresh token
+end
+
+group Consumo de API protegida
+  Client -> Backend : request REST\nAuthorization: Bearer access_token
+  Backend -> Extractor : extraer credenciales
+  Extractor -> Validator : validate(access_token)
+  Validator -> Validator : verificar RS256, exp, iat, sub,\naud=authClients, iss=authService
+  alt token valido
+    Validator --> Extractor : AuthUser(user_id, email, perms)
+    Extractor --> Backend : identidad autenticada
+    Backend -> Backend : verificar permiso requerido
+    alt autorizado
+      Backend -> Service : ejecutar operacion
+      Service -> DB : consulta o transaccion
+      DB --> Service : resultado
+      Service --> Backend : DTO de aplicacion
+      Backend --> Client : 2xx + JSON
+    else permiso insuficiente
+      Backend --> Client : 403 Forbidden
+    end
+  else ausente, invalido o expirado
+    Validator --> Extractor : InvalidToken o Expired
+    Extractor --> Client : 401 Unauthorized
+  end
+end
+
+group Renovacion y rotacion (responsabilidad externa)
+  Client -> Auth : refresh token vigente
+  Auth -> Auth : validar sesion, revocacion y reutilizacion
+  alt refresh token valido
+    Auth -> Auth : invalidar token anterior y rotar familia
+    Auth --> Client : nuevo access token + nuevo refresh token
+    Client -> Client : reemplazar tokens de forma segura
+    Client -> Backend : reintentar con nuevo access token
+    Backend -> Extractor : extraer Bearer
+    Extractor -> Validator : validate(nuevo access token)
+    Validator --> Backend : AuthUser
+    Backend --> Client : respuesta de la operacion
+  else refresh token invalido o reutilizado
+    Auth -> Auth : revocar sesion o familia segun politica
+    Auth --> Client : rechazo; requiere nueva autenticacion
+  end
+end
+
+note over Auth
+  Los detalles de persistencia, expiracion,
+  revocacion y rotacion no estan implementados
+  ni son verificables en este repositorio.
+end note
+@enduml
