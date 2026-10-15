@@ -10,3 +10,10 @@
 - El esquema consolidado `docs/database/schema.sql` se trata como fuente autoritativa. No se declara una estrategia de migraciones versionadas porque no existe un directorio `migrations/` ni ejecución automática en el arranque.
 - El resumen de API se derivó de `src/interfaces/http/router.rs`, handlers y DTOs; los códigos se presentan como conjunto relevante por familia y no como una especificación OpenAPI generada.
 - Los diagramas PlantUML separan adaptadores primarios, aplicación, dominio, infraestructura y dependencias externas.
+
+## 2026-10-14 — Compatibilidad del endpoint de sesión activa
+
+- `GET /activity-sessions/active` devuelve el detalle completo de la sesión activa en lugar del resumen.
+- El handler reutiliza la consulta de detalle existente después de localizar la sesión activa; no se modifican el dominio, los contratos de repositorio ni el esquema PostgreSQL.
+- La respuesta conserva `null` cuando no existe una sesión activa.
+- El cambio mantiene compatibilidad con el APK anterior, que deserializa la respuesta como detalle, y con el APK corregido, que ignora campos adicionales del detalle.

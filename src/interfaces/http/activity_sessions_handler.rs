@@ -42,14 +42,22 @@ pub async fn list_activity_sessions(
 pub async fn get_active_activity_session(
     State(state): State<AppState>,
     AuthExtractor(user): AuthExtractor,
-) -> Result<Json<Option<ActivitySessionSummaryDto>>, ActivitySessionsHttpError> {
+) -> Result<Json<Option<ActivitySessionDetailDto>>, ActivitySessionsHttpError> {
     authorize_reader(&state, &user)?;
-    let session = state
+    let active_session = state
         .service
         .find_active_activity_session(user.user_id)
         .await?;
+    let Some(active_session) = active_session else {
+        return Ok(Json(None));
+    };
+    let session = state
+        .service
+        .find_activity_session_detail(active_session.id)
+        .await?
+        .ok_or(ActivitySessionsHttpError::NotFound)?;
 
-    Ok(Json(session.map(ActivitySessionSummaryDto::from)))
+    Ok(Json(Some(ActivitySessionDetailDto::from(session))))
 }
 
 pub async fn get_activity_session_detail(

@@ -1728,10 +1728,17 @@ async fn activity_session_routes_enforce_teacher_scope_and_allow_admin_access() 
         .await
         .unwrap();
     assert_eq!(active_response.status(), StatusCode::OK);
-    assert_eq!(
-        response_json(active_response).await["id"],
-        active_session_id.to_string()
-    );
+    let active = response_json(active_response).await;
+    assert_eq!(active["id"], active_session_id.to_string());
+    assert_eq!(active["teacher_id"], teacher_id.to_string());
+    assert_eq!(active["teaching_context_id"], Uuid::nil().to_string());
+    assert_eq!(active["state"], "Started");
+    assert_eq!(active["version"], 1);
+    assert!(active["period"].is_object());
+    assert!(active["course"].is_object());
+    assert!(active["group"].is_object());
+    assert_eq!(active["segments"], json!([]));
+    assert_eq!(active["events"], json!([]));
 
     let detail_response = teacher_router
         .clone()
